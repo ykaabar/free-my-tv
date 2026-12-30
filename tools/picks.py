@@ -19,8 +19,8 @@ from tv_tonight import tmdb
 REGION = "FR"   # with tv_tonight.tmdb's language, French
 # Recs.SERVICES: our key, and how TMDB's provider name (lower case) says it, in the same order.
 SERVICES = [("netflix", r"netflix"), ("prime", r"prime video"), ("disney", r"disney"), ("hulu", r"hulu"),
-            ("paramount", r"paramount"), ("peacock", r"peacock"), ("globoplay", r"globoplay"), ("max", r"\bmax\b"),
-            ("appletv", r"apple tv.*(plus|\+)"), ("canal", r"canal\+"), ("tf1", r"tf1")]
+            ("paramount", r"paramount"), ("peacock", r"peacock"), ("globoplay", r"globoplay"), ("max", r"^(hbo )?max\b"),
+            ("appletv", r"apple tv"), ("canal", r"canal\+"), ("tf1", r"tf1")]
 
 
 def service(name):

@@ -7,7 +7,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "tools"))
 import picks  # noqa: E402
 
 today = dt.date(2026, 12, 30)
-for name, key in {"Netflix Standard with Ads": "netflix", "HBO Max": "max", "Cinemax": None, "Apple TV": None,
+for name, key in {"Netflix Standard with Ads": "netflix", "HBO Max": "max", "TFOU Max Amazon Channel": None, "Apple TV": "appletv",
                   "Apple TV+": "appletv", "Canal+ Séries": "canal", "TF1+": "tf1", "Arte": None}.items():
     assert picks.service(name) == key, name
 film = {"id": 1, "title": "Film", "vote_average": 7.44, "vote_count": 30, "release_date": "2026-12-10", "runtime": 95,

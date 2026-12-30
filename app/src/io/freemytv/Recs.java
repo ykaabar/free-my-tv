@@ -511,9 +511,12 @@ final class Recs {
         Map<String, List<Pick>> apps = new HashMap<>();
         for (Map.Entry<Integer, String[]> e : services.entrySet()) {
             String key = e.getValue()[1], pkg = app(e.getValue());
-            if (apps.containsKey(key)) continue;   // a service listed twice on TMDB (with and without ads)
+            if (apps.containsKey(key)) continue;
+            StringBuilder same = new StringBuilder();   // a service listed twice on TMDB (with and without ads): both
+            for (Map.Entry<Integer, String[]> x : services.entrySet())
+                if (key.equals(x.getValue()[1])) same.append(same.length() == 0 ? "" : "%7C").append(x.getKey());
             String only = "&language=" + lang() + "&watch_region=" + REGION + "&with_watch_monetization_types=flatrate"
-                    + "&include_adult=false&sort_by=popularity.desc&with_watch_providers=" + e.getKey();
+                    + "&include_adult=false&sort_by=popularity.desc&with_watch_providers=" + same;
             List<Pick> own = new ArrayList<>(), ownMovies = new ArrayList<>(), ownShows = new ArrayList<>();
             java.util.Set<String> ownSeen = new java.util.HashSet<>();
             for (Pick q : list) if (key.equals(q.app) && ownSeen.add(key(q))) own.add(q);
@@ -769,9 +772,7 @@ final class Recs {
         String n = name.toLowerCase(Locale.ROOT);
         for (String[] s : SERVICES) {
             boolean match;
-            if (s[0].equals("max")) match = n.matches(".*\\bmax\\b.*");
-            // Apple TV+ only, not Apple's store (TMDB lists "Apple TV" for rentals and purchases too)
-            else if (s[0].equals("apple tv")) match = n.contains("apple tv") && (n.contains("plus") || n.contains("+"));
+            if (s[0].equals("max")) match = n.matches("(hbo )?max\\b.*");   // not "Action Max", "TFOU Max"
             else match = n.contains(s[0]);
             if (match) return s;
         }

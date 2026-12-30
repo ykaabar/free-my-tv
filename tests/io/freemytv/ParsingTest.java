@@ -39,8 +39,8 @@ public class ParsingTest {
         check(wet.raining && wet.rainStops == now + 1_800_000, "rain stops in 30 min");
 
         check(service("Netflix Standard with Ads").equals("netflix"), "Netflix with ads");
-        check(service("HBO Max").equals("max") && service("Cinemax").isEmpty(), "Max, not Cinemax");
-        check(service("Apple TV+").equals("appletv") && service("Apple TV").isEmpty(), "Apple TV+, not the store");
+        check(service("HBO Max").equals("max") && service("TFOU Max Amazon Channel").isEmpty(), "Max, not TFOU Max");
+        check(service("Apple TV+").equals("appletv") && service("Apple TV").equals("appletv"), "Apple TV, by both its names");
 
         SimpleDateFormat local = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
         long end = local.parse("2026-12-31 00:20").getTime();
