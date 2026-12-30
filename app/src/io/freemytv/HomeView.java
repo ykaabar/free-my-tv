@@ -498,6 +498,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (tvInputs != null) tvInputs.unregisterCallback(inputCallback);
     }
 
+    /** Memory is short and another app is on screen: the Ambience photos go; resume() loads them again. */
+    void trim() {
+        if (running || !amb) return;
+        dropAmbiance();
+    }
+
+    private void dropAmbiance() {
+        ambNow = ambOld = ambFrost = ambFrostOld = ambFg = ambFgOld = null;
+        sceneCachePhoto = sceneCacheGlass = sceneCacheFg = null;   // ~20 MB
+        sceneCacheKey = "";
+        ambFrostShader = ambFrostOldShader = null;
+        ambKey = ambCredit = ambShownFor = "";
+        ambFadeAt = 0;
+    }
+
     void destroy() {
         pause();
         click.release();
@@ -663,7 +678,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (Paint p : new Paint[] {labelPaint, titlePaint, metaPaint, clockPaint}) p.setShadowLayer(22 * k, 0, 2 * k, 0x59000000);
         lTitle = Ui.text(Ui.displaySemibold, 76 * k, L_INK);
         hClock = Ui.numbers(Ui.light, 84 * k, L_INK);
-        badge = Ui.numbers(Ui.semibold, 19 * k, 0xFFFFFFFF);
+        badge = Ui.numbers(Ui.semibold, 24 * k, 0xFFFFFFFF);
         badge.setLetterSpacing(0.04f);
         hDate = Ui.text(Ui.semibold, 27 * k, L_DIM);
         hTemp = Ui.numbers(Ui.medium, 30 * k, L_INK);
@@ -2240,7 +2255,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             final List<HomeApps.Item> st = statusList(c);
             final List<HomeApps.Item> d = drawerList(c);
             final List<HomeApps.Item> o = HomeApps.others(c);
+            recs.refreshInstalled();
             handler.post(() -> {
+                recs.refreshIfStale();   // a streaming app came or went: a new list
                 setShelf(s);
                 setStatusItems(st);
                 setDrawerItems(d);
@@ -2610,7 +2627,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private boolean canTrailer() {
-        return !sheetOpen && zone == Z_CARDS && cardIndex < cards.size() && Recs.hasKey(getContext())
+        return !sheetOpen && zone == Z_CARDS && cardIndex < cards.size() && Recs.available()
                 && cards.get(cardIndex).id != 0;   // a TV programme TMDB doesn't know has no trailer
     }
 
@@ -2735,7 +2752,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 for (String p : all) if (!order.contains(p)) out.add(p);
             }
             final List<String> save = out;
-            handler.post(() -> Prefs.setShelf(save));
+            handler.post(() -> Prefs.saveShelfOrder(save));
         });
     }
 
@@ -3136,7 +3153,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         boolean none = cards.isEmpty() || !picksOn();
         Backdrop b = none ? null : recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
         if (!amb && (none || b != null)) showBackdrop(b);
-        if (amb) ambianceMeta();
+        if (amb) ambianceMeta(service != null);
         heroDirty = true;
         spoken.focusMoved();    // new picks under the focused card
     }
@@ -3229,7 +3246,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private boolean picksOn() {
-        return Recs.hasKey(getContext()) && !Prefs.kidMode();   // the kid profile shows only its apps
+        return Recs.available() && !Prefs.kidMode();   // the kid profile shows only its apps
     }
 
     private void drawClock(Canvas c) {
@@ -3328,8 +3345,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** On the photo: "NEW" (or "NEW SEASON") at the top left, the rating at the bottom right, on dark glass pills. */
     private void drawBadges(Canvas c, Recs.Pick p, RectF cell, float s) {
-        float pad = 14 * k * s, h = 36 * k * s, r = h / 2;
-        badge.setTextSize(19 * k * s);
+        float pad = 14 * k * s, h = 42 * k * s, r = h / 2;
+        badge.setTextSize(24 * k * s);
         if (p.fresh > 0) {
             String text = p.fresh == 2 ? Ui.tr("NOVA TEMPORADA", "NEW SEASON", "NUEVA TEMPORADA") : Ui.tr("NOVO", "NEW", "NUEVO");
             float w = badge.measureText(text) + 28 * k * s;
@@ -3530,7 +3547,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final int[] SCENE_SHADE_TOP = {0x40000000, 0x40000000, 0x40000000, 0x40000000};
 
     // Tonight's picks over the shelf, when shown (1920 × 1080): card size and gap.
-    private static final float A_CARD_W = 360, A_CARD_H = 203, A_CARD_GAP = 40;
+    private static final float A_CARD_W = 400, A_CARD_H = 225, A_CARD_GAP = 40;
     private static final long AMB_EVERY = 5 * 60_000L, AMB_FADE = 1500, SCENE_FADE = 8000, AMB_RETRY = 60_000L;
     private static final String FALLBACK = "#stand-in";
 
@@ -3583,14 +3600,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             ambKey = "";
             nextAmbiancePhoto();
         } else {
-            ambNow = ambOld = ambFrost = ambFrostOld = ambFg = null;
-            sceneCachePhoto = sceneCacheGlass = sceneCacheFg = null;   // ~20 MB the other themes don't need
-            ambFgOld = null;
-            sceneCacheKey = "";
-            ambFrostShader = ambFrostOldShader = null;
-            ambKey = ambCredit = ambShownFor = "";
+            dropAmbiance();
             ambScene = -1;
-            ambFadeAt = 0;
             ambTopLight = ambBottomLight = false;
         }
         if (zone == Z_CARDS || (zone == Z_TOP && topIndex < 3)) zone = Z_SHELF;
@@ -3626,9 +3637,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         aQuote = new TextPaint(Ui.text(Ui.regular, 23 * k, 0xE6FFFFFF));
         aQuote.setTextSkewX(-0.18f);    // italics, from the regular face
         aQuote.setTextAlign(Paint.Align.CENTER);
-        aLabel = Ui.text(Ui.medium, 21 * k, 0xFFFFFFFF);
+        aLabel = Ui.text(Ui.medium, 25 * k, 0xFFFFFFFF);
         aLabel.setTextAlign(Paint.Align.CENTER);
-        aCredit = Ui.text(Ui.medium, 17 * k, 0xB3FFFFFF);
+        aCredit = Ui.text(Ui.medium, 22 * k, 0xB3FFFFFF);
         aCredit.setTextAlign(Paint.Align.RIGHT);
         for (Paint p : new Paint[] {aToday, aQuote, aLabel, aCredit}) p.setShadowLayer(14 * k, 0, 2 * k, 0x8C000000);
         clockLight = new android.graphics.LightingColorFilter(0xB4B4B4, 0x4E4E4E);
@@ -4298,24 +4309,24 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         heroDirty = true;
     }
 
-    /** "New season · ★ 7.8 · Prime Video" for each pick, built when the picks change (not while drawing). */
-    private void ambianceMeta() {
+    /** "★ 7.8 · Prime Video · New season" for each pick, built when the picks change (not while drawing). */
+    private void ambianceMeta(boolean onService) {
         for (int i = 0; i < 3; i++) {
             Recs.Pick p = i < cards.size() ? cards.get(i) : null;
             StringBuilder sb = new StringBuilder();
             if (p != null) {
                 if (Recs.TV.equals(p.app)) sb.append(p.meta);   // "TF1 · 21:10 · Film"
-                else if (p.fresh == 2) sb.append(Ui.tr("Nova temporada", "New season", "Nueva temporada"));
-                else if (p.fresh == 1) sb.append(Ui.tr("Novo", "New", "Nuevo"));
                 if (p.rating >= 1) {
                     if (sb.length() > 0) sb.append(" · ");
                     sb.append("★ ").append(String.format(Ui.locale(), "%.1f", p.rating));
                 }
-                String app = Recs.TV.equals(p.app) ? null : Recs.serviceName(p);
-                if (app != null && !app.isEmpty()) {
-                    if (sb.length() > 0) sb.append(" · ");
-                    sb.append(app);
-                }
+                // Not when the heading already says it ("Tonight on Netflix").
+                String app = Recs.TV.equals(p.app) || onService ? "" : Recs.serviceName(p);
+                if (!app.isEmpty()) sb.append(sb.length() > 0 ? " · " : "").append(app);
+                // Last: what a long line loses first.
+                String fresh = p.fresh == 2 ? Ui.tr("Nova temporada", "New season", "Nueva temporada")
+                        : p.fresh == 1 ? Ui.tr("Novo", "New", "Nuevo") : "";
+                if (!fresh.isEmpty()) sb.append(sb.length() > 0 ? " · " : "").append(fresh);
             }
             ambMeta[i] = sb.toString();
         }
@@ -4324,12 +4335,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void drawTonight(Canvas c) {
         if (aCardTitle == null) {
-            aCardTitle = Ui.text(Ui.semibold, 24 * k, 0xFFFFFFFF);
-            aCardMeta = Ui.text(Ui.medium, 18 * k, 0xD9FFFFFF);
-            aCardHead = Ui.text(Ui.semibold, 20 * k, 0xE6FFFFFF);
+            aCardTitle = Ui.text(Ui.semibold, 28 * k, 0xFFFFFFFF);
+            aCardMeta = Ui.text(Ui.medium, 24 * k, 0xD9FFFFFF);
+            aCardHead = Ui.text(Ui.semibold, 25 * k, 0xE6FFFFFF);
             aCardHead.setLetterSpacing(0.12f);
             aCardHead.setTextAlign(Paint.Align.CENTER);
-            aCardHead.setShadowLayer(14 * k, 0, 2 * k, 0x8C000000);
+            aCardHead.setShadowLayer(6 * k, 0, 2 * k, 0xF2000000);   // tight and dark: it crosses the snowy summit
             ambCardShade = new LinearGradient(0, 0, 0, 1, 0x00000000, 0xD9000000, Shader.TileMode.CLAMP);
         }
         int n = Math.min(3, cards.size());
@@ -4372,7 +4383,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float tx = cell.left + 18 * k, room = cell.width() - 36 * k;
         fitPaint.set(aCardTitle);
         c.drawText(TextUtils.ellipsize(p.title == null ? "" : p.title, fitPaint, room, TextUtils.TruncateAt.END).toString(),
-                tx, cell.bottom - (ambMeta[i].isEmpty() ? 18 : 44) * k, aCardTitle);
+                tx, cell.bottom - (ambMeta[i].isEmpty() ? 18 : 50) * k, aCardTitle);
         if (!ambMeta[i].isEmpty()) {
             fitPaint.set(aCardMeta);
             c.drawText(TextUtils.ellipsize(ambMeta[i], fitPaint, room, TextUtils.TruncateAt.END).toString(),

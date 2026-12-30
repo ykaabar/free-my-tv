@@ -123,7 +123,8 @@ final class Prefs {
 
     /** Ambiance: tonight's picks over the apps (the sparkles button in the corner turns them on and off). */
     static boolean ambiancePicks() { return sp().getBoolean("ambiancePicks", false); }
-    static void setAmbiancePicks(boolean on) { put("ambiancePicks", on); }
+    /** No version bump: the home screen, which asks, already shows it (a bump would rebuild it at the next return). */
+    static void setAmbiancePicks(boolean on) { sp().edit().putBoolean("ambiancePicks", on).apply(); }
 
     /** "Tonight" leaves out the services turned off here (our keys, e.g. "netflix": installed, no subscription). */
     static boolean pickApp(String key) {
@@ -184,9 +185,12 @@ final class Prefs {
     }
 
     static void setShelf(List<String> packages) {
-        StringBuilder sb = new StringBuilder();
-        for (String p : packages) sb.append(sb.length() == 0 ? "" : ",").append(p);
-        put(shelfKey(), sb.toString());
+        put(shelfKey(), String.join(",", packages));
+    }
+
+    /** The order the home screen just made and already shows: no version bump, as setAmbiancePicks. */
+    static void saveShelfOrder(List<String> packages) {
+        sp().edit().putString(shelfKey(), String.join(",", packages)).apply();
     }
 
     // MARK: - Remote buttons

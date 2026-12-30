@@ -1,5 +1,7 @@
 # Builds FreeMyTV.apk on GitHub, so nothing needs installing on your computer but adb.
-# Actions → "Build the APK" → Run workflow, then download "FreeMyTV" from the run's Artifacts.
+# Actions → "Build the APK" → Run workflow, then download FreeMyTV.apk from the draft release "mine" (Releases page).
+# A draft, not an artifact: your keys and your album's link are in the APK, and anyone can download a public
+# repository's artifacts. Only you see its drafts. Never publish that one.
 #
 # Updates must be signed with the same key. Put your freemytv.keystore in a secret once:
 #   Settings → Secrets and variables → Actions → New repository secret
@@ -11,8 +13,8 @@
 # Each build is numbered (the run number, the APK's versionCode). A family build is also published as a GitHub
 # release "family-<number>": the family's TVs check for it and offer to install it (Updater).
 # Both editions read tonight's French TV from this repository's "tv" branch (the "Tonight on TV" workflow).
-# Edition "family": the build to give to family and friends: the TMDB key only (the picks and the films screensaver);
-# no iCloud album, no LED strip, no Unsplash key (its free tier is meant for one app in testing, 50 requests an hour).
+# Edition "family": the build to give to family and friends, a public download: no key at all in it, no iCloud album, no
+# LED strip. Its picks come from the "Tonight on TV" workflow (picks.json, for France), made with the TMDB_KEY secret.
 name: Build the APK
 
 on:
@@ -84,10 +86,12 @@ jobs:
           EDITION: ${{ inputs.edition }}
           REPO: ${{ github.repository }}
         run: |
-          UPDATES=
-          if [ "$EDITION" = "family" ]; then UPDATES="$REPO"; fi
+          UPDATES=; PICKS=
           if [ "$EDITION" = "family" ]; then
-            ICLOUD_ALBUM=; UNSPLASH_KEY=; TUYA_ID=; TUYA_KEY=; TUYA_IP=; TUYA_VERSION=
+            UPDATES="$REPO"
+            if [ -n "$TMDB_KEY" ] && [ "${REGION^^}" = "FR" ]; then PICKS="$REPO"
+            else echo "::warning::No picks in this build: they need the TMDB_KEY secret, and are published for France only."; fi
+            TMDB_KEY=; ICLOUD_ALBUM=; UNSPLASH_KEY=; TUYA_ID=; TUYA_KEY=; TUYA_IP=; TUYA_VERSION=
           fi
           cat > config.properties <<EOF
           tmdb_key=${TMDB_KEY}
@@ -107,6 +111,7 @@ jobs:
           temperature=auto
           disable_assistant=false
           updates=${UPDATES}
+          picks=${PICKS}
           tv_guide=${REPO}
           EOF
           if [ -n "$KEYSTORE_BASE64" ]; then
@@ -130,8 +135,11 @@ jobs:
             --title "Free My TV, family edition ${{ github.run_number }}" \
             --notes "Installed by the family's TVs themselves (Updater). Built from ${{ github.sha }}."
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: FreeMyTV-${{ inputs.edition }}
-          path: FreeMyTV.apk
-          retention-days: 30
+      - name: Keep your own edition in a draft release (only you can see it)
+        if: inputs.edition == 'mine'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mine-${{ github.run_number }}" FreeMyTV.apk --draft --target "${{ github.sha }}" \
+            --title "Free My TV, mine ${{ github.run_number }}" \
+            --notes "Yours: your keys are in it. Leave it a draft, never publish it."

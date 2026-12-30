@@ -85,20 +85,24 @@ def render(name, out, picks=False, focus=1, t="20:47", date="Vendredi 20 novembr
         d.rounded_rectangle(box,radius=22,fill=c); d.text((cx,cy),lab,font=fl,fill=(17,17,17) if sum(col)>600 else (255,255,255),anchor="mm")
         if foc:
             d.rounded_rectangle(box,radius=22,outline=(255,255,255),width=4)
-            d.text((cx,box[3]+40),lab,font=ImageFont.truetype(inter,21),fill=(255,255,255),anchor="ms")
+            d.text((cx,box[3]+40),lab,font=ImageFont.truetype(inter,25),fill=(255,255,255),anchor="ms")
     if picks:
-        cw,chh,gap=360,203,40; Lc=(W-(3*cw+2*gap))/2; bottom=814-48
+        cw,chh,gap=400,225,40; Lc=(W-(3*cw+2*gap))/2; bottom=814-48
         # "Tonight" follows the focused app when it's a streaming service (Recs.forApp), else the mix of them all
-        svc=None if tv else SERVICES.get(APPS[focus][0]); metas=[svc]*3 if svc else ["CANAL+","Prime Video","TF1+"]
+        svc=None if tv else SERVICES.get(APPS[focus][0]); metas=["","Nouveau",""] if svc else ["CANAL+","Prime Video · Nouveau","TF1+"]
         # From 5 pm with "On TV" on (Recs.tonightOnTv): the evening on six channels, three cards at a time, → for the rest
         head="CE SOIR À LA TÉLÉ   1/2" if tv else "CE SOIR SUR "+svc.upper() if svc else "CE SOIR"
-        d.text((W/2,bottom-chh-22),head,font=ImageFont.truetype(inter,20),fill=(240,240,240),anchor="ms")
+        fh=ImageFont.truetype(inter,25); sh=Image.new("L",im.size,0)   # aCardHead's shadow, to read it over the snow
+        ImageDraw.Draw(sh).text((W/2,bottom-chh-20),head,font=fh,fill=255,anchor="ms")
+        im.paste((0,0,0),(0,0),sh.filter(ImageFilter.GaussianBlur(4)).point(lambda v:int(v*.95)))
+        d.text((W/2,bottom-chh-22),head,font=fh,fill=(240,240,240),anchor="ms")
         TV=[("[Titre]","TF1 · 21:10 · Série"),("[Titre]","France 2 · 21:10 · Film"),("[Titre]","M6 · 21:10 · Magazine")]
         for i in range(3):
             x0=Lc+i*(cw+gap); d.rounded_rectangle((x0,bottom-chh,x0+cw,bottom),radius=18,fill=(40,40,52),outline=(255,255,255,40))
-            title,meta=TV[i] if tv else ("[Titre]","★ 7,4 · "+metas[i])
-            d.text((x0+18,bottom-60),"[Affiche TMDB]",font=ImageFont.truetype(inter,18),fill=(200,200,200),anchor="ls")
-            d.text((x0+18,bottom-18),title+" · "+meta,font=ImageFont.truetype(inter,18),fill=(230,230,230),anchor="ls")
+            title,meta=TV[i] if tv else ("[Titre]"," · ".join(filter(None,["★ 7,4",metas[i]])))
+            d.text((x0+18,bottom-150),"[Affiche TMDB]",font=ImageFont.truetype(inter,24),fill=(200,200,200),anchor="ls")
+            d.text((x0+18,bottom-50),title,font=ImageFont.truetype(inter,28),fill=(255,255,255),anchor="ls")
+            d.text((x0+18,bottom-16),meta,font=ImageFont.truetype(inter,24),fill=(230,230,230),anchor="ls")
     else:
         ft=ImageFont.truetype(inter,26); fq=ImageFont.truetype(inter,23)
         d.text((W/2,814-34-40),"Nour a 9 mois et 14 jours",font=ft,fill=(255,255,255),anchor="ms")

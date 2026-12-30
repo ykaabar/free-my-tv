@@ -21,9 +21,11 @@ before you do it, and let them do the taps on the TV.
      `sdkmanager "build-tools;34.0.0" "platforms;android-34"`.
    - Linux: OpenJDK 17, Android's command-line tools and adb from the package manager, then the same `sdkmanager` line.
    - Windows: WSL, then as on Linux. Or, with no tools but adb: the *Build the APK* workflow on their fork
-     (`.github/workflows/apk.yml`), then `adb install -r FreeMyTV.apk` from the downloaded artifact.
-     Its *edition* input: *mine* (every secret) or *family*, the build the owner gives to family and friends: the TMDB
-     key only (picks, the films screensaver, Ambience by time of day); no iCloud album, LED strip or Unsplash key
+     (`.github/workflows/apk.yml`), then `adb install -r FreeMyTV.apk`, downloaded from the
+     draft release `mine-<number>` (a draft because the keys are in the APK: never publish it, never make it an artifact).
+     Its *edition* input: *mine* (every secret) or *family*, the build the owner gives to family and friends, a public
+     download: no key at all in it, no iCloud album or LED strip. Its picks (and the films screensaver) come from
+     `picks.json`, made for France by `tools/picks.py` in the *Tonight on TV* workflow (`Recs.fetchFeed`); no Unsplash key
      (Unsplash's free tier is for one app in testing, 50 requests an hour); the settings then hide what needs them.
      Every build is numbered (the run number is the versionCode); a family build is also published as the release
      `family-<number>`, and the family's TVs install it themselves (`Updater`, twice a day at most, from the home
@@ -163,8 +165,7 @@ HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set
   Android 11 runs the screensaver as `ScreensaverAlone`, in the main process (its DreamActivity needs the dream in the
   app's default process, without a home activity); `res/values-v30/bools.xml` picks it, every other version keeps
   `Screensaver` in `:home`. Keep both in step.
-  To check for newer APIs, compile against `platforms/android-28/android.jar`: only AGSL (`RuntimeShader`, guarded
-  by a try/catch), `BitmapShader.setFilterMode` (guarded) and `Recording.Node` should come up.
+  `tests/run.sh` checks for newer APIs. `String.join` is fine: d8 rewrites it.
 - The home screen is drawn by hand on one Canvas (`HomeView`); the glass and the sky are AGSL shaders (`Shaders`,
   Android 13+, with a fallback for 9 to 12). Keep it at 60 fps: no allocations in `onDraw`, no work on the UI thread.
 - `HomeMode` runs every switch as a background job (`ModeJob`) in the main process; the UI is in the `:home`
@@ -235,7 +236,8 @@ HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set
   Vestel (F&U and other store brands; MediaTek, Android TV 14 tested) maps its Netflix button to `KEYCODE_STEM_1`, a
   global key (`dumpsys window policy` lists them) that the key filter sees first; its YouTube, Prime Video and Google
   Play buttons stay with the system. The stock lists needed no Vestel entries.
-- After any change, `./build.sh` must end with `Built FreeMyTV.apk`.
+- After any change, `./build.sh` must end with `Built FreeMyTV.apk`, then `tests/run.sh` (parsing, and the calls newer than
+  Android 7.1: guard a new one, then list it in `tests/newer-apis.txt`). `.github/workflows/check.yml` runs both on a push.
 - LG and Samsung (`web/`): plain ES5 JavaScript and CSS without variables, grid or backdrop-filter, since older TVs
   (webOS 3 and 4, Tizen 3) run a Chromium from 2015 to 2017; only transform and opacity animate. `web/tv.js` is the
   TV's side: on LG, Luna (`listLaunchPoints`, `launch`, the inputs); on Samsung, `tizen.application` (`getAppsInfo`,

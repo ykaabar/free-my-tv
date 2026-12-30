@@ -1,6 +1,7 @@
 package io.freemytv;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -69,7 +70,17 @@ public class HomeActivity extends Activity {
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_COMPLETE) Recs.get(this).trim();
+        // Android 14 stopped sending COMPLETE: from BACKGROUND too, when the TV really is short of memory (else the
+        // photos stay, and coming back is instant).
+        if (level < TRIM_MEMORY_BACKGROUND || (level < TRIM_MEMORY_COMPLETE && !shortOfMemory())) return;
+        Recs.get(this).trim();
+        if (home != null) home.trim();
+    }
+
+    private boolean shortOfMemory() {
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(m);
+        return m.lowMemory || m.availMem < 2 * m.threshold;
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

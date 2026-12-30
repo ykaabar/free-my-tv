@@ -71,8 +71,8 @@ About ten minutes. You need a Google TV or Android TV (Android 9 or newer) and a
 
 ### Build it on GitHub (no tools but adb)
 
-Fork the repo, then *Actions* → *Build the APK* → *Run workflow*: set your city and country, and download *FreeMyTV* from
-the run's artifacts. Install it with step 4 above. Updates must be signed with the same key, so save yours once as the
+Fork the repo, then *Actions* → *Build the APK* → *Run workflow*: set your city and country, and download *FreeMyTV.apk* from
+the draft release it leaves on your *Releases* page (only you see it: your keys are in the app, so never publish it). Install it with step 4 above. Updates must be signed with the same key, so save yours once as the
 `KEYSTORE_BASE64` secret (the workflow file says how), and add your [TMDB key](#the-tmdb-key) as the `TMDB_KEY` secret (and an Unsplash Access Key as `UNSPLASH_KEY`, for
 landscapes and animals on the screensaver).
 

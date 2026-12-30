@@ -56,6 +56,7 @@ final class Config {
     static final String TUYA_KEY = "$(prop tuya_key '')";
     static final String TUYA_IP = "$(prop tuya_ip '')";
     static final String TUYA_VERSION = "$(prop tuya_version '')";
+    static final String PICKS = "$(prop picks '')";
     static final String UPDATES = "$(prop updates '')";
     static final String TV_GUIDE = "$(prop tv_guide '')";
     static final int BUILD = ${BUILD_NUMBER:-1};

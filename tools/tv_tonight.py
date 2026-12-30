@@ -150,8 +150,18 @@ def match(p, key):
             names = {norm(r.get("title" if kind == "movie" else "name")),
                      norm(r.get("original_title" if kind == "movie" else "original_name"))}
             if norm(p["title"]) in names and r.get("backdrop_path"):
-                return {"tmdb": r["id"], "kind": kind, "backdrop": r["backdrop_path"]}
+                return {"tmdb": r["id"], "kind": kind, "backdrop": r["backdrop_path"], "trailer": trailer(kind, r["id"], key)}
     return None
+
+
+def trailer(kind, tmdb_id, key):
+    """Its YouTube id, for the TVs without a key of their own, or ""."""
+    import picks   # here: it takes tmdb() from this file
+    try:
+        return picks.trailer(tmdb(f"/{kind}/{tmdb_id}/videos", key, include_video_language="fr,en,null").get("results", []))
+    except Exception as e:  # noqa: BLE001 - a programme without a trailer is fine
+        print(f"TMDB trailer {tmdb_id}: {e}", file=sys.stderr)
+        return ""
 
 
 def main():

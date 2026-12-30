@@ -38,6 +38,7 @@ import java.util.concurrent.Executors;
  * "Watch" opens the service's app.
  *
  * Each person uses their own free TMDB key (config.properties "tmdb_key", built into the app). It never goes to the log.
+ * The family edition is a public download, so it has no key: it reads the picks a workflow publishes (fetchFeed).
  */
 final class Recs {
     static final class Pick {
@@ -48,6 +49,7 @@ final class Recs {
         double rating;          // TMDB's average (0 to 10), 0 = too few votes to mean anything
         int fresh;              // 1 = out in the last 30 days, 2 = a new season in the last 30 days
         boolean detailed;
+        String trailer = "";    // YouTube id, when the published picks came with one
     }
 
     interface Listener { void onRecs(); }
@@ -106,6 +108,8 @@ final class Recs {
     private final Context context;
     private final SharedPreferences cache;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    /** The cards' images: on their own thread, or they'd wait for the ~50 requests of a new list on `io`. */
+    private final ExecutorService imageIo = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Listener> listeners = new ArrayList<>();
     private final Map<String, Backdrop> images = new LinkedHashMap<>();   // this hour's, built and ready to draw
@@ -149,14 +153,20 @@ final class Recs {
     void addListener(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
     void removeListener(Listener l) { listeners.remove(l); }
 
-    static boolean hasKey(Context c) {
-        return !Config.TMDB_KEY.trim().isEmpty();
+    /** There are picks to show: from TMDB with the person's key, or the published ones. */
+    static boolean available() {
+        return !Config.TMDB_KEY.trim().isEmpty() || feed();
+    }
+
+    /** No key in this build, but a published list to read. */
+    private static boolean feed() {
+        return Config.TMDB_KEY.trim().isEmpty() && !Config.PICKS.trim().isEmpty();
     }
 
     /** Last fetch, for the settings screen: {count, error, at}. Written by the home screen (another process). */
     static JSONObject status(Context c) {
         File f = new File(c.getFilesDir(), "recs-status.json");
-        if (!f.exists() || !hasKey(c)) return new JSONObject();
+        if (!f.exists() || !available()) return new JSONObject();
         try (FileInputStream in = new FileInputStream(f)) {
             return new JSONObject(read(in));
         } catch (Exception e) {
@@ -194,7 +204,7 @@ final class Recs {
     /** This hour's 3, movies only ("movie") or shows only ("tv"); null = both (the home screen tabs). */
     List<Pick> now(String kind) {
         List<Pick> list = new ArrayList<>();
-        if (!hasKey(context)) return list;    // no TMDB key: no recommendations
+        if (!available()) return list;    // no TMDB key, nor published picks: no recommendations
         Map<String, Boolean> have = new HashMap<>();   // one look per app, not per title (this runs every 15 s)
         for (Pick p : picks) {
             if ((kind == null || kind.equals(p.kind)) && (p.app == null || Prefs.pickApp(p.app))   // turned off: skip
@@ -230,7 +240,7 @@ final class Recs {
      */
     List<Pick> forApp(String pkg) {
         String key = serviceKey(pkg);
-        if (key == null || !hasKey(context) || !Prefs.pickApp(key)) return null;
+        if (key == null || !available() || !Prefs.pickApp(key)) return null;
         List<Pick> list = byApp.get(key);
         if (list == null || list.isEmpty()) return null;
         List<Pick> out = threeForThisHour(new ArrayList<>(list));
@@ -279,9 +289,10 @@ final class Recs {
             if (b != null) return b;
             if (!pending.add(key)) return null;
         }
-        io.execute(() -> {
+        final String title = p.title;
+        imageIo.execute(() -> {
             try {
-                loadImage(p);
+                loadImage(key, title);
             } finally {
                 synchronized (images) { pending.remove(key); }
             }
@@ -290,19 +301,19 @@ final class Recs {
     }
 
     private boolean hasImage(Pick p) {
-        return p.backdrop != null && imageFile(p).exists();
+        return p.backdrop != null && imageFile(p.backdrop).exists();
     }
 
-    private File imageFile(Pick p) {
-        String name = p.backdrop.startsWith("https://") ? "tv" + Integer.toHexString(p.backdrop.hashCode()) + ".jpg"
-                : p.backdrop.replace("/", "");
+    private File imageFile(String backdrop) {
+        String name = backdrop.startsWith("https://") ? "tv" + Integer.toHexString(backdrop.hashCode()) + ".jpg"
+                : backdrop.replace("/", "");
         return new File(new File(context.getCacheDir(), "recs"), name);
     }
 
     /** With a key: fetches the list if stale or the time of day (morning/afternoon/night) changed; then the details. */
     void refreshIfStale() {
         refreshTv();
-        if (!hasKey(context) || fetching) return;
+        if (!available() || fetching) return;
         long now = System.currentTimeMillis();
         long stamp = sourceStamp();   // a new key, country or installed streaming-app set refetches
         boolean newKey = stamp != keyStamp;
@@ -318,14 +329,17 @@ final class Recs {
         fetching = true;
         io.execute(() -> {
             try {
-                if (stale) fetchList(p);
+                if (stale) {
+                    if (feed()) fetchFeed(p);
+                    else fetchList(p);
+                }
                 // One failing title doesn't stop the others; whatever has no app on the TV is not downloaded.
                 int failures = 0, tried = 0;
                 String last = "";
                 for (List<Pick> list : byApp.values()) {   // the per-app cards' photos, so focusing an app is quick
                     for (Pick pick : threeForThisHour(new ArrayList<>(list))) {
                         try {
-                            download(pick);
+                            download(pick.backdrop);
                         } catch (Exception ignored) {
                         }
                     }
@@ -334,7 +348,7 @@ final class Recs {
                     tried++;
                     try {
                         if (!pick.detailed) fetchDetails(pick);
-                        if (pick.pkg != null) download(pick);
+                        if (pick.pkg != null) download(pick.backdrop);
                     } catch (Exception e) {
                         failures++;
                         last = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -371,7 +385,7 @@ final class Recs {
      */
     List<Pick> showcase() {
         List<Pick> out = new ArrayList<>();
-        if (!hasKey(context)) return out;
+        if (!available()) return out;
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (Pick p : wanted()) if (hasImage(p) && seen.add(franchise(p.title))) out.add(p);
         Map<String, Boolean> have = new HashMap<>();
@@ -384,7 +398,7 @@ final class Recs {
 
     /** The pick's original image if it's already on disk (the screensaver loads it in its own way), or null. */
     File readyImage(Pick p) {
-        return hasImage(p) ? imageFile(p) : null;
+        return hasImage(p) ? imageFile(p.backdrop) : null;
     }
 
     /**
@@ -392,7 +406,7 @@ final class Recs {
      * time in the background, so it has more photos. Not used otherwise.
      */
     void prefetchAll() {
-        if (!hasKey(context) || fetching) return;
+        if (!available() || fetching) return;
         long sinceFail = System.currentTimeMillis() - failedAt;
         if (failedAt != 0 && sinceFail >= 0 && sinceFail < 10 * 60_000L) return;
         List<Pick> todo = new ArrayList<>();
@@ -407,7 +421,7 @@ final class Recs {
                 for (Pick p : todo) {
                     try {
                         if (!p.detailed) fetchDetails(p);
-                        if (p.pkg != null) download(p);
+                        if (p.pkg != null) download(p.backdrop);
                     } catch (Exception e) {
                         failures++;
                         last = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -521,6 +535,78 @@ final class Recs {
         listLanguage = Ui.language;
     }
 
+    // MARK: - Published picks (tools/picks.py, by the "Tonight on TV" workflow): for a build without a key
+
+    private void fetchFeed(int p) throws Exception {
+        JSONObject o = new JSONObject(published(Config.PICKS, "picks.json"));
+        // shortcut: one country and one language (France, in French); publish a file per country when a TV needs it.
+        if (!REGION.equals(o.optString("region"))) throw new IOException("the published picks are for " + o.optString("region"));
+        Map<String, String[]> usable = new HashMap<>();
+        for (String[] s : SERVICES) if (usable(s)) usable.put(s[1], s);
+        JSONObject titles = o.getJSONObject("titles");
+        List<Pick> list = new ArrayList<>();
+        JSONArray mix = o.getJSONArray("mix");
+        for (int i = 0; i < mix.length() && list.size() < 24; i++) {
+            JSONObject t = titles.getJSONObject(mix.getString(i));
+            JSONArray on = t.getJSONArray("apps");
+            for (int j = 0; j < on.length(); j++) {
+                String[] s = usable.get(on.getString(j));
+                if (s == null) continue;
+                list.add(published(t, s));
+                break;
+            }
+        }
+        if (list.isEmpty()) throw new IOException("none of the published picks are on the TV's services");
+        Map<String, List<Pick>> apps = new HashMap<>();
+        JSONObject byService = o.getJSONObject("byApp");
+        for (String[] s : usable.values()) {
+            List<Pick> own = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (Pick q : list) if (s[1].equals(q.app) && seen.add(key(q))) own.add(q);
+            JSONArray more = byService.optJSONArray(s[1]);
+            for (int i = 0; more != null && i < more.length() && own.size() < 9; i++) {
+                Pick q = published(titles.getJSONObject(more.getString(i)), s);
+                if (seen.add(key(q))) own.add(q);
+            }
+            if (!own.isEmpty()) apps.put(s[1], own);
+        }
+        byApp = apps;
+        picks = list;
+        period = p;
+        listAt = System.currentTimeMillis();
+        listLanguage = Ui.language;
+    }
+
+    private Pick published(JSONObject t, String[] service) {
+        Pick p = new Pick();
+        p.id = t.optInt("id");
+        p.kind = t.optString("kind");
+        p.title = t.optString("title");
+        p.backdrop = t.optString("backdrop");
+        p.rating = t.optDouble("rating", 0);
+        p.fresh = t.optInt("fresh");
+        p.trailer = t.optString("trailer");
+        p.app = service[1];
+        p.pkg = app(service);
+        p.meta = meta(p.kind, t.optString("genre"), t.optInt("minutes"), t.optInt("seasons"), p.app);
+        p.detailed = true;
+        return p;
+    }
+
+    /** A file the workflow keeps on the repo's "tv" branch. */
+    private static String published(String repo, String name) throws IOException {
+        String url = "https://raw.githubusercontent.com/" + repo.trim() + "/tv/" + name;
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(8000);
+        try {
+            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+            return read(c.getInputStream());
+        } finally {
+            c.disconnect();
+        }
+    }
+
     /** Language of titles and genres; the services come from the region. */
     private static String lang() {
         if (Ui.ru) return "ru-RU";
@@ -580,26 +666,8 @@ final class Recs {
         p.fresh = freshness(o);
         String best = bestBackdrop(o.optJSONObject("images"));
         if (best != null) p.backdrop = best;
-        List<String> parts = new ArrayList<>();
         JSONArray genres = o.optJSONArray("genres");
-        if (p.kind.equals("tv")) parts.add(Ui.tr("Série", "Series"));
-        if (genres != null && genres.length() > 0) {
-            String name = genres.getJSONObject(0).optString("name");
-            parts.add(Ui.en ? name : genre(name));
-        }
-        if (p.kind.equals("movie")) {
-            int minutes = o.optInt("runtime");
-            if (minutes > 0 && Ui.ru) parts.add(minutes >= 60 ? (minutes / 60) + " ч " + (minutes % 60) + " мин" : minutes + " мин");
-            else if (minutes > 0 && Ui.en) parts.add(minutes >= 60 ? (minutes / 60) + "h " + (minutes % 60) + "m" : minutes + "m");
-            else if (minutes > 0) parts.add(minutes >= 60 ? (minutes / 60) + " h " + (minutes % 60) + " min" : minutes + " min");
-        } else {
-            int seasons = o.optInt("number_of_seasons");
-            if (seasons > 0 && Ui.ru) parts.add(Russian.count(seasons, "сезон", "сезона", "сезонов"));
-            else if (seasons > 0 && Ui.en) parts.add(seasons == 1 ? "1 season" : seasons + " seasons");
-            else if (seasons > 0 && Ui.de) parts.add(seasons == 1 ? "1 Staffel" : seasons + " Staffeln");
-            else if (seasons > 0 && Ui.fr) parts.add(seasons == 1 ? "1 saison" : seasons + " saisons");
-            else if (seasons > 0) parts.add(seasons == 1 ? "1 temporada" : seasons + " temporadas");
-        }
+        String genre = genres != null && genres.length() > 0 ? genres.getJSONObject(0).optString("name") : "";
         JSONObject wp = o.optJSONObject("watch/providers");
         JSONObject br = wp == null ? null : wp.optJSONObject("results") == null ? null : wp.optJSONObject("results").optJSONObject(REGION);
         JSONArray flat = br == null ? null : br.optJSONArray("flatrate");
@@ -610,9 +678,28 @@ final class Recs {
                 p.pkg = app(s);
             }
         }
-        if (p.app != null) parts.add(SERVICE_NAME.get(p.app));
-        p.meta = String.join(" · ", parts);
+        p.meta = meta(p.kind, genre, o.optInt("runtime"), o.optInt("number_of_seasons"), p.app);
         p.detailed = true;
+    }
+
+    /** "Series · Drama · 3 seasons · Netflix" */
+    private static String meta(String kind, String genre, int minutes, int seasons, String app) {
+        List<String> parts = new ArrayList<>();
+        if (kind.equals("tv")) parts.add(Ui.tr("Série", "Series"));
+        if (!genre.isEmpty()) parts.add(Ui.en ? genre : genre(genre));
+        if (kind.equals("movie")) {
+            if (minutes > 0 && Ui.ru) parts.add(minutes >= 60 ? (minutes / 60) + " ч " + (minutes % 60) + " мин" : minutes + " мин");
+            else if (minutes > 0 && Ui.en) parts.add(minutes >= 60 ? (minutes / 60) + "h " + (minutes % 60) + "m" : minutes + "m");
+            else if (minutes > 0) parts.add(minutes >= 60 ? (minutes / 60) + " h " + (minutes % 60) + " min" : minutes + " min");
+        } else {
+            if (seasons > 0 && Ui.ru) parts.add(Russian.count(seasons, "сезон", "сезона", "сезонов"));
+            else if (seasons > 0 && Ui.en) parts.add(seasons == 1 ? "1 season" : seasons + " seasons");
+            else if (seasons > 0 && Ui.de) parts.add(seasons == 1 ? "1 Staffel" : seasons + " Staffeln");
+            else if (seasons > 0 && Ui.fr) parts.add(seasons == 1 ? "1 saison" : seasons + " saisons");
+            else if (seasons > 0) parts.add(seasons == 1 ? "1 temporada" : seasons + " temporadas");
+        }
+        if (app != null) parts.add(SERVICE_NAME.get(app));
+        return String.join(" · ", parts);
     }
 
     /**
@@ -678,7 +765,7 @@ final class Recs {
         return best;
     }
 
-    private static String[] service(String name) {
+    static String[] service(String name) {
         String n = name.toLowerCase(Locale.ROOT);
         for (String[] s : SERVICES) {
             boolean match;
@@ -702,8 +789,20 @@ final class Recs {
         return Prefs.pickApp(service[1]) && app(service) != null;
     }
 
+    /** Asked many times a minute, on the UI thread: remembered until refreshInstalled. */
     private boolean installed(String pkg) {
-        return HomeApps.launchIntent(context.getPackageManager(), pkg) != null;
+        return installed.computeIfAbsent(pkg, p -> HomeApps.launchIntent(context.getPackageManager(), p) != null);
+    }
+
+    private volatile Map<String, Boolean> installed = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Looks again at which streaming apps the TV has. In the background, each time the home screen comes back. */
+    void refreshInstalled() {
+        Map<String, Boolean> now = new java.util.concurrent.ConcurrentHashMap<>();
+        for (String[] s : SERVICES) {
+            for (String pkg : s[2].split("\\|")) now.put(pkg, HomeApps.launchIntent(context.getPackageManager(), pkg) != null);
+        }
+        installed = now;
     }
 
     private long sourceStamp() {
@@ -742,13 +841,13 @@ final class Recs {
 
     // MARK: - Images (TMDB originals on disk, up to 24 so the whole list fits; this hour's kept ready in memory)
 
-    private void download(Pick p) throws IOException {
-        File f = imageFile(p);
+    private void download(String backdrop) throws IOException {
+        File f = imageFile(backdrop);
         if (f.exists()) return;
         //noinspection ResultOfMethodCallIgnored
         f.getParentFile().mkdirs();
-        File part = new File(f.getPath() + ".part");
-        String url = p.backdrop.startsWith("https://") ? p.backdrop : IMAGES + p.backdrop;
+        File part = new File(f.getPath() + "." + Thread.currentThread().getId() + ".part");   // io and imageIo may want the same one
+        String url = backdrop.startsWith("https://") ? backdrop : IMAGES + backdrop;
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
@@ -768,13 +867,13 @@ final class Recs {
     }
 
     /** Reads the original (≥ 1920 wide) and builds the backdrop (Backdrop: cards plus frosted and glass versions). */
-    private void loadImage(Pick p) {
+    private void loadImage(String key, String title) {
         synchronized (images) {
-            if (images.containsKey(p.backdrop)) return;
+            if (images.containsKey(key)) return;
         }
-        File f = imageFile(p);
+        File f = imageFile(key);
         try {
-            download(p);
+            download(key);
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(f.getPath(), bounds);
@@ -783,12 +882,12 @@ final class Recs {
             while (bounds.outWidth / (opts.inSampleSize * 2) >= Backdrop.W) opts.inSampleSize *= 2;
             Bitmap b = BitmapFactory.decodeFile(f.getPath(), opts);
             if (b == null) throw new IOException("unreadable image");
-            AppLog.w("backdrop \u201c" + p.title + "\u201d: " + bounds.outWidth + "×" + bounds.outHeight);
+            AppLog.w("backdrop \u201c" + title + "\u201d: " + bounds.outWidth + "×" + bounds.outHeight);
             boolean forLight = light;
             Backdrop backdrop = Backdrop.make(b, forLight);
             if (forLight != light) return;   // the design changed midway: this one is stale
             synchronized (images) {
-                images.put(p.backdrop, backdrop);
+                images.put(key, backdrop);
                 while (images.size() > (forLight ? 10 : 4)) images.remove(images.keySet().iterator().next());
             }
             notifyListeners();
@@ -846,7 +945,7 @@ final class Recs {
         for (Pick p : list) {
             a.put(new JSONObject().put("id", p.id).put("kind", p.kind).put("title", p.title).put("backdrop", p.backdrop)
                     .put("meta", p.meta).put("app", p.app == null ? "" : p.app).put("pkg", p.pkg == null ? "" : p.pkg)
-                    .put("detailed", p.detailed).put("rating", p.rating).put("fresh", p.fresh));
+                    .put("detailed", p.detailed).put("rating", p.rating).put("fresh", p.fresh).put("trailer", p.trailer));
         }
         return a;
     }
@@ -867,6 +966,7 @@ final class Recs {
             p.detailed = o.optBoolean("detailed");
             p.rating = o.optDouble("rating", 0);
             p.fresh = o.optInt("fresh", 0);
+            p.trailer = o.optString("trailer");
             out.add(p);
         }
         return out;
@@ -924,11 +1024,18 @@ final class Recs {
      * Six programmes: the home screen shows them three at a time.
      */
     List<Pick> tonightOnTv() {
-        if (!tvConfigured() || !Prefs.pickApp(TV) || tv.isEmpty() || !tvDate.equals(day(0))) return null;
-        long now = System.currentTimeMillis();
-        Calendar cal = Calendar.getInstance();
-        if (cal.get(Calendar.HOUR_OF_DAY) < 17 || now >= tvEnd) return null;
-        return tv;
+        if (!tvConfigured() || !Prefs.pickApp(TV) || tv.isEmpty()) return null;
+        return onAir(tvDate, tvEnd, System.currentTimeMillis()) ? tv : null;
+    }
+
+    /** From 5 pm on `date` ("2026-12-30") to `end`, which may be past midnight. */
+    static boolean onAir(String date, long end, long now) {
+        long day = isoDay(date);
+        if (day == 0) return false;
+        Calendar from = Calendar.getInstance();
+        from.setTimeInMillis(day);
+        from.set(Calendar.HOUR_OF_DAY, 17);
+        return now >= from.getTimeInMillis() && now < end;
     }
 
     /** A channel's app (TF1+, M6+, france.tv, ARTE): focused on the shelf, "Tonight" shows the TV's evening. */
@@ -952,23 +1059,13 @@ final class Recs {
                     long age = System.currentTimeMillis() - tvAt;
                     if (tvDate.equals(day(0)) && age >= 0 && age < TV_EVERY) return;
                 }
-                String url = "https://raw.githubusercontent.com/" + Config.TV_GUIDE.trim() + "/tv/tonight.json";
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
-                String body;
-                try {
-                    if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
-                    body = read(c.getInputStream());
-                } finally {
-                    c.disconnect();
-                }
+                String body = published(Config.TV_GUIDE, "tonight.json");
                 loadTv(body);
                 tvAt = System.currentTimeMillis();
                 cache.edit().putString("tv", body).putLong("tvAt", tvAt).apply();
                 for (Pick p : tv) {
                     try {
-                        if (p.backdrop != null) download(p);
+                        if (p.backdrop != null) download(p.backdrop);
                     } catch (Exception ignored) {
                     }
                 }
@@ -1005,6 +1102,7 @@ final class Recs {
                 String cat = it.optString("cat", "");
                 if (!cat.isEmpty()) meta.append(" · ").append(cat);
                 p.meta = meta.toString();
+                p.trailer = it.optString("trailer");
                 p.app = TV;
                 p.pkg = apps.get(ch);
                 p.detailed = true;
@@ -1056,6 +1154,10 @@ final class Recs {
      * A trailer in the TV's language first, then in English; official ones first, then any teaser.
      */
     void trailer(Pick p, java.util.function.Consumer<String> done) {
+        if (feed()) {   // no key to ask TMDB with: the published picks bring theirs
+            main.post(() -> done.accept(p.trailer.isEmpty() ? null : p.trailer));
+            return;
+        }
         new Thread(() -> {
             String found = null;
             try {

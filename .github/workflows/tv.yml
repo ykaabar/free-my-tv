@@ -1,5 +1,6 @@
 # Tonight on French TV: twice a day, the evening's programmes of TF1, France 2, M6, Arte, TMC and W9 in a small file
 # (tonight.json on the "tv" branch) that the TVs read for "Tonight" (Recs.tonightOnTv). tools/tv_tonight.py does it.
+# And the picks (picks.json, tools/picks.py), for the family edition, which has no TMDB key of its own (Recs.fetchFeed).
 name: Tonight on TV
 
 on:
@@ -27,9 +28,26 @@ jobs:
           python-version: "3.12"
 
       - name: Tonight's programmes
+        id: tonight
+        continue-on-error: true
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: python3 tools/tv_tonight.py out/tv/tonight.json
+
+      - name: The picks
+        id: picks
+        continue-on-error: true
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: python3 tools/picks.py out/tv/picks.json
+
+      - name: Keep the published file of the one that failed
+        run: |
+          mkdir -p out/tv
+          for f in tonight.json picks.json; do
+            [ -s "out/tv/$f" ] || curl -sfL -o "out/tv/$f" "https://raw.githubusercontent.com/${{ github.repository }}/tv/$f" || rm -f "out/tv/$f"
+          done
+          ls out/tv/*.json
 
       - name: Publish on the tv branch (one commit, replaced each time)
         run: |
@@ -37,6 +55,10 @@ jobs:
           git init -q -b tv
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tonight.json
+          git add ./*.json
           git commit -q -m "Tonight on TV, $(date -u +%F)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" tv
+
+      - name: Say so when one failed
+        if: steps.tonight.outcome == 'failure' || steps.picks.outcome == 'failure'
+        run: exit 1
