@@ -166,6 +166,9 @@ final class Russian {
             case "Ambience · weather": return "Атмосфера · погода";
             case "Ambience · time of day": return "Атмосфера · по времени суток";
             case "Ambience · mountains": return "Атмосфера · горы";
+            case "Change the wall's photos": return "Менять фото на стене";
+            case "Every hour": return "Каждый час";
+            case "Every ": return "Каждые ";
             case "Photo wall": return "Стена с фото";
             case "Up and down: brightness": return "Вверх и вниз: яркость";
             case "Left and right: colour": return "Влево и вправо: цвет";

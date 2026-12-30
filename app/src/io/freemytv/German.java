@@ -167,6 +167,9 @@ final class German {
             case "Ambience · weather": return "Ambiente · Wetter";
             case "Ambience · time of day": return "Ambiente · nach Tageszeit";
             case "Ambience · mountains": return "Ambiente · Berge";
+            case "Change the wall's photos": return "Fotos an der Wand wechseln";
+            case "Every hour": return "Jede Stunde";
+            case "Every ": return "Alle ";
             case "Photo wall": return "Fotowand";
             case "Up and down: brightness": return "Auf und ab: Helligkeit";
             case "Left and right: colour": return "Links und rechts: Farbe";

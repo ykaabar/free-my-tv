@@ -159,6 +159,9 @@ final class French {
             case "Ambience · weather": return "Ambiance · météo";
             case "Ambience · time of day": return "Ambiance · selon l'heure";
             case "Ambience · mountains": return "Ambiance · montagnes";
+            case "Change the wall's photos": return "Changer les photos du mur";
+            case "Every hour": return "Toutes les heures";
+            case "Every ": return "Toutes les ";
             case "Photo wall": return "Mur de photos";
             case "Up and down: brightness": return "Haut et bas : luminosité";
             case "Left and right: colour": return "Gauche et droite : couleur";

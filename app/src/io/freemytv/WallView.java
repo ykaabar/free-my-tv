@@ -56,7 +56,7 @@ final class WallView extends View {
     /** Which slot chooses its photo first, and the shape it wants: 1 landscape, -1 portrait, 0 either. */
     private static final int[] ORDER = {0, 1, 3, 4, 2}, SHAPE = {-1, 1, 0, 1, -1};
     private static final String[] SCENES = {"day", "sunset", "dawn", "night"};   // without an album
-    private static final long TURN = 3600_000L, HOLD_MS = 500, FADE = 900, BROWSE = 260;
+    private static final long HOLD_MS = 500, FADE = 900, BROWSE = 260;
     /** One light value every 4 units; between two, a straight line. */
     private static final int CELL = 4, GW = 1920 / CELL + 2, GH = 1080 / CELL + 2;
     private static final float CLOCK_X = 60, CLOCK_Y = 130, CLOCK_W = 590, CLOCK_H = 690;
@@ -311,7 +311,7 @@ final class WallView extends View {
         r.swatch = Math.max(0, Lights.swatch(getContext()));
         r.bright = Lights.brightness(getContext());
         List<String> ready = Prefs.photos() ? album.ready() : new ArrayList<>();
-        long turn = now / TURN;
+        long turn = now / (Prefs.wallEvery() * min);
         String state = Config.BUILD + "/" + getWidth() + "/" + (r.night ? "night" : r.sun ? half : r.day) + "/" + (r.strip ? r.swatch * 1000 + r.bright : -1) + "/"
                 + turn + "/" + ready.hashCode();
         if (state.equals(making)) return;

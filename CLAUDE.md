@@ -200,7 +200,7 @@ HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set
   design's row. **Design rule from the owner: every change to this screen updates the design canvas's "Écran actuel"
   board, rendered by `tools/preview_ambiance.py` from the same values, before they build.**
 - *Home Settings* → *Theme* → *Photo wall* (`Prefs.wall`, `WallView`): a painted wall with five framed prints of the
-  iCloud album (new ones every hour, each in a frame of its shape; the app's landscapes without an album), the clock painted on it,
+  iCloud album (new ones every hour, or as often as every 5 min: `Prefs.wallEvery`, each in a frame of its shape; the app's landscapes without an album), the clock painted on it,
   the weather in a sentence and the apps as words. The light is the room's: the LED strip's colour in the evening, the
   sun through a window when it shines, flat when cloudy. Wall, prints, shadows and light are one picture, multiplied on the CPU in the
   background (`make`, `shine`) only when one of them changes; a frame draws that picture and the words, so Android 9 to

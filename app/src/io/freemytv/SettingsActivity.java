@@ -642,9 +642,9 @@ public class SettingsActivity extends Activity {
         private static final String[] LANGUAGES = {"auto", "pt", "en", "es", "de", "ru", "fr"}, UNITS = {"auto", "C", "F"}, THEMES = {"auto", "light", "dark", "ambiance", "ambiance-landscape", "ambiance-album", "wall"};
         private static final String[] SCREENSAVERS = {"nature", "films", "both", "album"};
         /** Home Settings: language, temperature, theme, screensaver, weather, city, quote of the day, age counter, photos,
-         * quotes, then one row per coin. */
+         * how often the wall changes them, kid profile, tonight's apps, quotes, then one row per coin. */
         private static final int SAVER_ROW = 3, WEATHER_ROW = 4, CITY_ROW = 5, DAILY_ROW = 6, CHILD_ROW = 7, PHOTOS_ROW = 8,
-                KID_ROW = 9, KID_APPS_ROW = 10, PICKS_ROW = 11, QUOTES_ROW = 12, COIN_ROWS = 13;
+                EVERY_ROW = 9, KID_ROW = 10, KID_APPS_ROW = 11, PICKS_ROW = 12, QUOTES_ROW = 13, COIN_ROWS = 14;
         /** "Tonight: apps": the streaming services on this TV, {key, name}, each on or off. */
         private final List<String[]> pickServices = new ArrayList<>();
 
@@ -669,6 +669,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Frase do dia", "Quote of the day", "Frase del día"));
             l.add(Ui.tr("Contador de idade", "Age counter", "Contador de edad"));
             l.add(Ui.tr("Fotos do iCloud", "iCloud photos", "Fotos de iCloud"));
+            l.add(Ui.tr("Trocar as fotos da parede", "Change the wall's photos", "Cambiar las fotos de la pared"));
             l.add(Ui.tr("Perfil infantil", "Kid profile", "Perfil infantil"));
             l.add(Ui.tr("Apps do perfil infantil", "Kid profile apps", "Apps del perfil infantil"));
             l.add(Ui.tr("Hoje à noite: apps", "Tonight: apps", "Esta noche: apps"));
@@ -706,6 +707,9 @@ public class SettingsActivity extends Activity {
             v[CHILD_ROW] = !childStatus.isEmpty() ? childStatus : Prefs.childName().isEmpty() ? "—"
                     : Prefs.childName() + ", " + Daily.birthLabel(Prefs.childBirth());
             v[PHOTOS_ROW] = !Album.configured() ? Ui.tr("Sem álbum", "No album", "Sin álbum") : onOff(Prefs.photos());
+            int every = Prefs.wallEvery();
+            v[EVERY_ROW] = every == 60 ? Ui.tr("A cada hora", "Every hour", "Cada hora")
+                    : Ui.tr("A cada ", "Every ", "Cada ") + every + " min";
             v[KID_ROW] = !kidStatus.isEmpty() ? kidStatus : onOff(Prefs.kidMode());
             Prefs.editingKid = true;
             int kidApps = HomeApps.shelfPackages(getContext()).size();
@@ -835,6 +839,11 @@ public class SettingsActivity extends Activity {
                     if (!Album.configured()) return;
                     Prefs.setPhotos(!Prefs.photos());
                     break;
+                case EVERY_ROW: {
+                    int n = Prefs.WALL_EVERY.length, at = java.util.Arrays.binarySearch(Prefs.WALL_EVERY, Prefs.wallEvery());
+                    Prefs.setWallEvery(Prefs.WALL_EVERY[(Math.max(0, at) + dir + n) % n]);
+                    break;
+                }
                 case QUOTES_ROW: Prefs.setQuotes(!Prefs.quotes()); break;
                 default:
                     if (!Prefs.quotes()) return;

@@ -155,6 +155,14 @@ final class Prefs {
     static boolean photos() { return sp().getBoolean("photos", true); }
     static void setPhotos(boolean on) { put("photos", on); }
 
+    /** How often the photo wall changes its prints, in minutes. */
+    static final int[] WALL_EVERY = {5, 10, 15, 30, 60};
+    static int wallEvery() { return Math.max(5, Math.min(60, sp().getInt("wallEvery", 60))); }
+    static void setWallEvery(int minutes) {
+        sp().edit().putInt("wallEvery", minutes).apply();
+        version++;
+    }
+
     static boolean quotes() { return sp().getBoolean("quotes", Config.SHOW_CRYPTO); }
     static void setQuotes(boolean on) { put("quotes", on); }
 
