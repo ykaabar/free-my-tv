@@ -2,7 +2,10 @@ package io.freemytv;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -18,6 +21,13 @@ import android.widget.TextView;
 public class HomeActivity extends Activity {
     private HomeView home;
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
+
+    /** Fire TV: FireHomeService brought this screen back without a new intent. */
+    private final BroadcastReceiver reset = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (home != null) home.reset(true);
+        }
+    };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -38,6 +48,7 @@ public class HomeActivity extends Activity {
         Ui.init(this);
         home = new HomeView(this);
         setContentView(home);
+        registerReceiver(reset, new IntentFilter(FireHomeService.RESET));
         getWindow().setBackgroundDrawable(null);
     }
 
@@ -64,7 +75,10 @@ public class HomeActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (home != null) home.destroy();
+        if (home != null) {
+            unregisterReceiver(reset);
+            home.destroy();
+        }
         super.onDestroy();
     }
 
@@ -80,7 +94,7 @@ public class HomeActivity extends Activity {
     private boolean shortOfMemory() {
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(m);
-        return m.lowMemory || m.availMem < 2 * m.threshold;
+        return m.lowMemory;
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

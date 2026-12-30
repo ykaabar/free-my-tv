@@ -140,7 +140,8 @@ connection to 127.0.0.1 (it closes it at once), so `HomeMode.FIRE` uses no ADB o
 `fire/menage-fire.bat` grants `WRITE_SECURE_SETTINGS` (`HomeMode.FIRE_GRANT`) and turns off the Amazon entries of
 `DEBLOAT` (`fire/restaurer-fire.bat` undoes both). The switch on the TV then turns `FireHomeService` on or off by
 itself: an accessibility service that opens our home screen when Amazon's launcher comes to the front (a short flash
-of Amazon's home on each Home press). Fire OS holds back JobScheduler jobs of sideloaded apps, so immediate switches run
+of Amazon's home on each Home press; it brings our task back with `AppTask.moveToFront`, since Android holds a plain
+`startActivity` back for 5 s after Home, `Activity start request ... stopped` in the log). Fire OS holds back JobScheduler jobs of sideloaded apps, so immediate switches run
 in `ModeService`; the boot and update broadcasts put the service back at once (`HomeMode.fireRestore`), and the
 service opens our home once when it binds in the first minutes after a restart (Amazon's home came up before it could
 see it). Fire OS keeps only warnings in the log (`AppLog` logs at that level). The sleep timer uses FireHomeService's

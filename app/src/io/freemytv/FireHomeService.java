@@ -1,7 +1,10 @@
 package io.freemytv;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.ActivityManager;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -31,6 +34,45 @@ public class FireHomeService extends AccessibilityService {
         long now = SystemClock.uptimeMillis();
         if (now - launchedAt < 800 || Watchdog.crashedTooOften(this)) return;
         launchedAt = now;
+        if (!bringBack()) open();
+        else handler.postDelayed(() -> { if (!inFront()) open(); }, 700);
+    }
+
+    /** Tells the home screen (in :home) to go back to its entry state, as a Home press does. */
+    static final String RESET = HomeMode.PKG + ".HOME_RESET";
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    /**
+     * For 5 s after a Home press, Android holds back the screens other apps start (Amazon's menu stayed up all that
+     * time), but not an app's own task coming back to the front. False when our home screen isn't open.
+     */
+    private boolean bringBack() {
+        try {
+            for (ActivityManager.AppTask t : getSystemService(ActivityManager.class).getAppTasks()) {
+                Intent base = t.getTaskInfo().baseIntent;
+                if (base == null || base.getComponent() == null
+                        || !base.getComponent().getClassName().equals(HomeActivity.class.getName())) continue;
+                t.moveToFront();
+                sendBroadcast(new Intent(RESET).setPackage(HomeMode.PKG));
+                return true;
+            }
+        } catch (RuntimeException ex) {
+            AppLog.w("fire home, bring back: " + ex.getMessage());
+        }
+        return false;
+    }
+
+    /** Whether the home screen's process has the screen now. */
+    private boolean inFront() {
+        java.util.List<ActivityManager.RunningAppProcessInfo> all = getSystemService(ActivityManager.class).getRunningAppProcesses();
+        if (all != null) for (ActivityManager.RunningAppProcessInfo p : all) {
+            if (p.processName.equals(HomeMode.PKG + ":home"))
+                return p.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        }
+        return false;
+    }
+
+    private void open() {
         try {
             startActivity(new Intent(Intent.ACTION_MAIN)
                     .setClassName(HomeMode.PKG, HomeMode.PKG + ".HomeActivity")
@@ -67,13 +109,7 @@ public class FireHomeService extends AccessibilityService {
         if (SystemClock.elapsedRealtime() > BOOT_WINDOW_MS || Watchdog.crashedTooOften(this)) return;
         AppLog.w("fire home: bound just after a restart, opening Free My TV");
         launchedAt = SystemClock.uptimeMillis();
-        try {
-            startActivity(new Intent(Intent.ACTION_MAIN)
-                    .setClassName(HomeMode.PKG, HomeMode.PKG + ".HomeActivity")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        } catch (RuntimeException ex) {
-            AppLog.w("fire home: " + ex.getMessage());
-        }
+        open();
     }
 
     private static final long BOOT_WINDOW_MS = 3 * 60_000L;
