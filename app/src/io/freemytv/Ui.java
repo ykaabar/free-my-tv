@@ -37,6 +37,8 @@ final class Ui {
     static Typeface thin, light, displayMedium, displaySemibold, regular, medium, semibold;
     /** Antonio Light (OFL), the Ambiance clock's tall narrow digits, as couch-tv's. */
     static Typeface clock;
+    /** Bricolage Grotesque (OFL), the photo wall's painted digits and its words. */
+    static Typeface wall, wallClock;
     private static boolean loaded;
     private static final Rect BOUNDS = new Rect();
     private static final RectF OVAL = new RectF();
@@ -52,6 +54,8 @@ final class Ui {
         regular = font(a, 14, 400);
         medium = font(a, 14, 500);
         semibold = font(a, 14, 600);
+        wall = font(a, WALL_FONT, 40, 700);
+        wallClock = font(a, WALL_FONT, 96, 800);
         try {
             clock = Typeface.createFromAsset(a, "fonts/Antonio-Light.ttf");
         } catch (RuntimeException e) {
@@ -61,9 +65,13 @@ final class Ui {
 
     /** Inter at an optical size (14 = text, 32 = display) and weight; the system font if the file is missing. */
     private static Typeface font(AssetManager a, int opticalSize, int weight) {
-        if (has(a, FONT) && Build.VERSION.SDK_INT >= 26) {
+        return font(a, FONT, opticalSize, weight);
+    }
+
+    private static Typeface font(AssetManager a, String file, int opticalSize, int weight) {
+        if (has(a, file) && Build.VERSION.SDK_INT >= 26) {
             try {
-                Typeface t = new Typeface.Builder(a, FONT)
+                Typeface t = new Typeface.Builder(a, file)
                         .setFontVariationSettings("'opsz' " + opticalSize + ", 'wght' " + weight).build();
                 if (t != null) return t;
             } catch (RuntimeException ignored) {
@@ -72,16 +80,16 @@ final class Ui {
         if (Build.VERSION.SDK_INT >= 28) return Typeface.create(Typeface.DEFAULT, weight, false);
         // Android 7 (Fire OS 6): no variable fonts nor weights, the file's default (or the system's) in bold or not
         Typeface base = Typeface.DEFAULT;
-        if (has(a, FONT)) {
+        if (has(a, file)) {
             try {
-                base = Typeface.createFromAsset(a, FONT);
+                base = Typeface.createFromAsset(a, file);
             } catch (RuntimeException ignored) {
             }
         }
         return Typeface.create(base, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
     }
 
-    private static final String FONT = "fonts/InterVariable.ttf";
+    private static final String FONT = "fonts/InterVariable.ttf", WALL_FONT = "fonts/BricolageGrotesque.ttf";
 
     /** "pt", "es", "de", "ru", "fr" or "en": the one picked (TV settings or config.properties), or with "auto" the TV's own, else English. */
     private static String language() {

@@ -639,7 +639,7 @@ public class SettingsActivity extends Activity {
 
         // MARK: - Home Settings and Remote Buttons
 
-        private static final String[] LANGUAGES = {"auto", "pt", "en", "es", "de", "ru", "fr"}, UNITS = {"auto", "C", "F"}, THEMES = {"auto", "light", "dark", "ambiance", "ambiance-landscape", "ambiance-album"};
+        private static final String[] LANGUAGES = {"auto", "pt", "en", "es", "de", "ru", "fr"}, UNITS = {"auto", "C", "F"}, THEMES = {"auto", "light", "dark", "ambiance", "ambiance-landscape", "ambiance-album", "wall"};
         private static final String[] SCREENSAVERS = {"nature", "films", "both", "album"};
         /** Home Settings: language, temperature, theme, screensaver, weather, city, quote of the day, age counter, photos,
          * quotes, then one row per coin. */
@@ -692,6 +692,7 @@ public class SettingsActivity extends Activity {
             v[2] = theme.equals("light") ? Ui.tr("Claro", "Light") : theme.equals("dark") ? Ui.tr("Escuro", "Dark")
                     : theme.equals("ambiance") ? Ui.tr("Ambiente · conforme a hora", "Ambience · time of day", "Ambiente · según la hora")
                     : theme.equals("ambiance-landscape") ? Ui.tr("Ambiente · montanhas", "Ambience · mountains", "Ambiente · montañas")
+                    : theme.equals("wall") ? Ui.tr("Parede de fotos", "Photo wall", "Pared de fotos")
                     : theme.equals("ambiance-album") ? Ui.tr("Ambiente · minhas fotos", "Ambience · my photos", "Ambiente · mis fotos")
                     : Ui.tr("Automático", "Automatic");
             String saver = Prefs.screensaver();

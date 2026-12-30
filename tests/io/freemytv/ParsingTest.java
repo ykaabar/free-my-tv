@@ -49,6 +49,18 @@ public class ParsingTest {
         check(Recs.onAir("2026-12-30", end, local.parse("2026-12-31 00:10").getTime()), "TV: past midnight");
         check(!Recs.onAir("2026-12-30", end, end), "TV: over");
         check(!Recs.onAir("", end, end - 1), "TV: no file yet");
+        // The photo wall: slots 0 and 4 are portraits, 1 and 3 landscapes, 2 takes either.
+        int[] five = WallView.choose(new float[] {1.5f, 0.75f, 1.5f, 0.75f, 1f}, 0);
+        check(java.util.Arrays.equals(five, new int[] {1, 0, 4, 2, 3}), "wall: each print its shape: " + java.util.Arrays.toString(five));
+        int[] two = WallView.choose(new float[] {1.5f, 1.5f}, 1);
+        check(java.util.Arrays.equals(two, new int[] {1, 0, -1, -1, -1}), "wall: an album of two: " + java.util.Arrays.toString(two));
+        check(WallView.choose(new float[0], 0)[0] == -1, "wall: an empty album");
+        boolean[] all = {true, true, true, true, true}, none = new boolean[5];
+        check(WallView.next(0, 1, 0, all) == 1 && WallView.next(1, 0, 1, all) == 2 && WallView.next(2, 1, 0, all) == 3
+                && WallView.next(3, 0, -1, all) == 4 && WallView.next(4, -1, 0, all) == 1, "wall: the arrows");
+        check(WallView.next(0, 0, 1, all) == -1 && WallView.next(3, 0, 1, all) == -1, "wall: down to the words");
+        check(WallView.above(120, all) == 0 && WallView.above(1700, all) == 3 && WallView.above(120, none) == -1, "wall: up from the words");
+        check(Album.day("2026-08-14T10:20:30Z") == 1786702830_000L && Album.day("") == 0, "album: dates");
         System.out.println("app: ok");
     }
 }

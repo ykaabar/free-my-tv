@@ -78,11 +78,14 @@ final class Prefs {
         String v = sp().getString("theme", "auto");
         if (v.equals("ambiance-album") && !Album.configured()) return "ambiance";
         if (v.equals("ambiance-landscape") && !Nature.hasKey()) return "ambiance";   // a build without Unsplash's key
-        return v.equals("light") || v.equals("dark") || v.startsWith("ambiance") ? v : "auto";
+        return v.equals("light") || v.equals("dark") || v.equals("wall") || v.startsWith("ambiance") ? v : "auto";
     }
 
     /** The Ambiance home screen: a photo full screen, a big glass clock, the apps in a glass gallery. */
     static boolean ambiance() { return theme().startsWith("ambiance"); }
+
+    /** The photo wall (WallView). */
+    static boolean wall() { return theme().equals("wall"); }
 
     /** Its photo: "weather" (a landscape that matches the weather and the time), "landscape" (mountains) or "album". */
     static String ambianceSource() {

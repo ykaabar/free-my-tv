@@ -167,6 +167,15 @@ final class German {
             case "Ambience · weather": return "Ambiente · Wetter";
             case "Ambience · time of day": return "Ambiente · nach Tageszeit";
             case "Ambience · mountains": return "Ambiente · Berge";
+            case "Photo wall": return "Fotowand";
+            case "Up and down: brightness": return "Auf und ab: Helligkeit";
+            case "Left and right: colour": return "Links und rechts: Farbe";
+            case "OK: turn off": return "OK: ausschalten";
+            case "OK: turn on": return "OK: einschalten";
+            case "Hold OK: moods": return "OK halten: Stimmungen";
+            case "Photo ": return "Foto ";
+            case "Lights": return "Licht";
+            case "Everything": return "Alles";
             case "Ambience · my photos": return "Ambiente · meine Fotos";
             case "LED strip": return "LED-Streifen";
             case "The LED strip isn't answering: ": return "Der LED-Streifen antwortet nicht: ";

@@ -62,6 +62,7 @@ final class Album {
     private volatile boolean fetching;
     private volatile long checkedAt, failedAt;
     private int next;
+    private volatile java.util.Map<String, Long> dates = new java.util.HashMap<>();   // when each was taken
     private volatile String shown = "";   // the photo on the card now: full screen starts there
 
     private Album(Context c) {
@@ -73,7 +74,17 @@ final class Album {
             List<String> list = new ArrayList<>();
             Collections.addAll(list, saved.split(","));
             guids = list;
+            String[] taken = store.getString("dates", "").split(",");
+            java.util.Map<String, Long> d = new java.util.HashMap<>();
+            for (int i = 0; i < list.size() && taken.length == list.size(); i++) d.put(list.get(i), Long.parseLong(taken[i]));
+            dates = d;
         }
+    }
+
+    /** When the photo was taken (epoch ms), or 0. */
+    long takenAt(String guid) {
+        Long t = dates.get(guid);
+        return t == null ? 0 : t;
     }
 
     /** The album's key: the last part of a photos.icloud.com link, or what follows "#" in an older one. */
@@ -234,6 +245,7 @@ final class Album {
         // Newest first; videos are left out (their poster frames aren't worth a slot).
         List<String> order = new ArrayList<>();
         java.util.Map<String, String> checksumOf = new java.util.HashMap<>();
+        java.util.Map<String, Long> taken = new java.util.HashMap<>();
         List<JSONObject> list = new ArrayList<>();
         for (int i = 0; i < photos.length(); i++) {
             JSONObject p = photos.optJSONObject(i);
@@ -245,6 +257,7 @@ final class Album {
             String sum = pickSize(p.optJSONObject("derivatives"));
             if (guid.isEmpty() || sum == null || !guid.matches("[0-9A-Za-z-]+")) continue;
             order.add(guid);
+            taken.put(guid, day(p.optString("dateCreated")));
             checksumOf.put(guid, sum);
             if (order.size() >= KEEP) break;
         }
@@ -267,14 +280,29 @@ final class Album {
             }
         }
 
-        done(order, token);
+        done(order, taken, token);
     }
 
-    private void done(List<String> order, String token) {
+    /** "2026-08-14T10:20:30Z" → epoch ms, 0 when it isn't a date. */
+    static long day(String iso) {
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            return f.parse(iso).getTime();
+        } catch (java.text.ParseException e) {
+            return 0;
+        }
+    }
+
+    private void done(List<String> order, java.util.Map<String, Long> taken, String token) {
+        dates = taken;
         guids = order;
+        List<Long> days = new ArrayList<>();
+        for (String g : order) days.add(taken.get(g));
         prune(order);
         checkedAt = System.currentTimeMillis();
         store.edit().putString("guids", android.text.TextUtils.join(",", order)).putString("token", token)
+                .putString("dates", android.text.TextUtils.join(",", days))
                 .putLong("checkedAt", checkedAt).apply();
     }
 
@@ -343,12 +371,14 @@ final class Album {
         Collections.sort(photos, (a, b) -> Double.compare(value(b.optJSONObject("fields"), "originalCreationDate"),
                 value(a.optJSONObject("fields"), "originalCreationDate")));
         List<String> order = new ArrayList<>();
+        java.util.Map<String, Long> taken = new java.util.HashMap<>();
         int fetched = 0;
         for (JSONObject m : photos) {
             if (order.size() >= KEEP) break;
             String guid = m.optString("recordName").replaceAll("[^A-Za-z0-9_-]", "_");
             if (guid.isEmpty()) continue;
             order.add(guid);
+            taken.put(guid, (long) value(m.optJSONObject("fields"), "originalCreationDate"));
             if (file(guid).exists() || fetched >= NEW_PER_CHECK) continue;
             fetched++;
             try {
@@ -357,7 +387,7 @@ final class Album {
                 AppLog.w("album: download: " + e.getMessage());
             }
         }
-        done(order, key);
+        done(order, taken, key);
     }
 
     /** The medium JPEG's link (~1500 px), else the full or large one, else the small one; null if none. */

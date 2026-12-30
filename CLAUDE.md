@@ -199,6 +199,14 @@ HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set
   weather sit above it, today's line (or tonight's picks, with the sparkles button) above the apps, which use the glass
   design's row. **Design rule from the owner: every change to this screen updates the design canvas's "Écran actuel"
   board, rendered by `tools/preview_ambiance.py` from the same values, before they build.**
+- *Home Settings* → *Theme* → *Photo wall* (`Prefs.wall`, `WallView`): a painted wall with five framed prints of the
+  iCloud album (new ones every hour, each in a frame of its shape; the app's landscapes without an album), the clock painted on it,
+  the weather in a sentence and the apps as words. The light is the room's: the LED strip's colour in the evening, the
+  sun through a window when it shines, flat when cloudy. Wall, prints, shadows and light are one picture, multiplied on the CPU in the
+  background (`make`, `shine`) only when one of them changes; a frame draws that picture and the words, so Android 9 to
+  11 needs no shader. OK on a photo opens it whole; *Lights* turns the wall into the strip's remote (OK held: the
+  panel). It covers `HomeView`, which still opens apps, All Apps, the panel and the messages, and passes TalkBack on. Its boards
+  come from `tools/preview_wall.py` (the design rule above). Not in `web/` yet.
 - Picks come only from the services left on in *Home Settings* → *Tonight: apps* (`Prefs.pickApp`; an app installed
   without a subscription is turned off there). In Ambience, "Tonight" follows the app focused on the shelf: that
   service's own list (`Recs.forApp`, from `byApp`), the mix of them all for any other app.

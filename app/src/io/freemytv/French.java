@@ -159,6 +159,15 @@ final class French {
             case "Ambience · weather": return "Ambiance · météo";
             case "Ambience · time of day": return "Ambiance · selon l'heure";
             case "Ambience · mountains": return "Ambiance · montagnes";
+            case "Photo wall": return "Mur de photos";
+            case "Up and down: brightness": return "Haut et bas : luminosité";
+            case "Left and right: colour": return "Gauche et droite : couleur";
+            case "OK: turn off": return "OK : éteindre";
+            case "OK: turn on": return "OK : allumer";
+            case "Hold OK: moods": return "OK maintenu : ambiances";
+            case "Photo ": return "Photo ";
+            case "Lights": return "Lumière";
+            case "Everything": return "Tout";
             case "Ambience · my photos": return "Ambiance · mes photos";
             case "LED strip": return "Ruban LED";
             case "The LED strip isn't answering: ": return "Le ruban LED ne répond pas : ";

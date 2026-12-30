@@ -111,7 +111,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Scene scene = new Scene();
     private final HomeData data;
     private final Recs recs;
-    private final Click click;
+    final Click click;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences ui;
     private final TvInputManager tvInputs;
@@ -122,11 +122,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         @Override public int focused() { return a11yFocused(); }
         @Override public void focus(int id) { a11yFocus(id); }
         @Override public void click(int id) { activate(); }
-        @Override public boolean clickable(int id) { return (id - 1) / 1000 != WIDGETS || (id - 1) % 1000 == 3; }   // the photo opens
+        @Override public boolean clickable(int id) { return (id - 1) / 1000 != WallView.A_WEATHER && (id - 1) / 1000 != WIDGETS || (id - 1) % 1000 == 3; }   // the photo opens
     });
     private final RectF a11yRect = new RectF();
     private final Layer sky, heroLayer, status, platter, tiles, drawerLayer, sheetLayer, toastLayer, lightsLayer, weatherLayer, fgLayer;
     private int zone = Z_SHELF;
+    /** The photo wall (Prefs.wall), over the rest of this screen; null with any other theme. */
+    private final WallView wall;
 
     // Night look (like Apple's "Automatic" appearance): darker from sunset to sunrise, with a 2 s transition.
     private static final long NIGHT_MS = 2000;
@@ -419,6 +421,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             v.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);   // TalkBack reads the items (Spoken)
             addView(v);
         }
+        wall = Prefs.wall() ? new WallView(a, this) : null;   // a new theme starts this screen over (HomeActivity)
+        if (wall != null) addView(wall, indexOfChild(sheetLayer));
         setContentDescription("Free My TV");
         drawerLayer.setVisibility(INVISIBLE);
         lightsLayer.setVisibility(INVISIBLE);
@@ -441,6 +445,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         setShelf(HomeApps.shelf(a, false));
         setStatusItems(statusList(a));
         setDrawerItems(drawerList(a));
+        if (wall != null) wall.setWords(wallWords());
     }
 
     // MARK: - Lifecycle (called by HomeActivity)
@@ -466,7 +471,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         album.addListener(this);
         album.refreshIfStale();
         Nature.get(getContext()).addListener(this);
-        if (photoNow == null) nextPhoto();
+        if (wall != null) wall.refresh();
+        else if (photoNow == null) nextPhoto();
         if (tvInputs != null) tvInputs.registerCallback(inputCallback, handler);
         handler.postDelayed(tick, 15_000);
         checkNotices();
@@ -500,8 +506,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Memory is short and another app is on screen: the Ambience photos go; resume() loads them again. */
     void trim() {
-        if (running || !amb) return;
-        dropAmbiance();
+        if (running) return;
+        if (wall != null) wall.trim();
+        if (amb) dropAmbiance();
     }
 
     private void dropAmbiance() {
@@ -522,6 +529,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     void reset(boolean animated) {
         wake();
         cancelReorder(!animated);
+        if (lightsOpen) closeLights();
+        if (wall != null) wall.reset();
         zone = Z_SHELF;
         shelfIndex = 0;
         sheetOpen = false;
@@ -571,6 +580,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         wake();
         updatePalette();
         checkNight(true);
+        if (wall != null) wall.refresh();
         layoutStatus();
         heroDirty = statusDirty = drawerDirty = true;
         platter.invalidate();
@@ -585,6 +595,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     @Override public void onAlbum() {
         wake();
+        if (wall != null) {
+            wall.refresh();
+            return;
+        }
         boolean was = photoOn;
         layoutDrawer();
         if (photoNow == null || was != photoOn) nextPhoto();
@@ -608,6 +622,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         measure(platter, width, Math.round(320 * kk));
         measure(tiles, width, Math.round(270 * kk));
         measure(drawerLayer, width, Math.round(600 * kk));
+        if (wall != null) measure(wall, width, height);
         measure(sheetLayer, width, height);
         measure(lightsLayer, width, height);
         measure(toastLayer, Math.round(1000 * kk), Math.round(220 * kk));
@@ -629,6 +644,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         place(platter, 0, Math.round(750 * kk));
         place(tiles, 0, Math.round(790 * kk));
         place(drawerLayer, 0, Math.round(470 * kk));
+        if (wall != null) wall.layout(0, 0, width, height);
         sheetLayer.layout(0, 0, width, height);
         lightsLayer.layout(0, 0, width, height);
         lightsLayer.setPivotX(width / 2f);
@@ -773,6 +789,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (weatherMoving) weatherLayer.invalidate();
         heroMoving |= ambLift.step(dt) | (ambFading && ambFg != null);   // the cut-out fades with the light
 
+        boolean wallMoving = wall != null && wall.frame(dt, up);
+
         if (drawerMoving || sheetMoving || motionDirty) updateMotion();
         // Opening and closing the drawer only moves the cached layers: redrawing the glass on every frame made the TV
         // drop frames (measured: ~50 ms of GPU per frame). The app tiles have no glass; the top buttons fade out as
@@ -788,6 +806,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         drawerWasMoving = drawerMoving;
         tilesDirty = statusDirty = heroDirty = drawerDirty = gridDirty = motionDirty = false;
         if (updateClock()) {
+            if (wall != null) wallMinute();
             layoutStatus();
             status.invalidate();
             if (hero != null && hero.clock) {
@@ -799,7 +818,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
         // Busy: something is moving (rain and snow too: idle, frames come once a second and they'd jump), or the
         // sheet or the drawer is open.
-        boolean busy = weatherMoving || tilesMoving || statusMoving || heroMoving || drawerItemsMoving || gridMoving || drawerMoving
+        boolean busy = wallMoving || weatherMoving || tilesMoving || statusMoving || heroMoving || drawerItemsMoving || gridMoving || drawerMoving
                 || sheetMoving || toastFading || heroFading || bgFading || ambFading || nightMoving || sheetOpen || sheet.value > 0.001f
                 || drawerOpen || drawer.value > 0.001f || toast != null || !toasts.isEmpty();
         idle = !busy;
@@ -836,6 +855,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         show(status, top, lift);
         show(platter, home, lift);
         show(tiles, home, lift);
+        if (wall != null) {   // nothing of the rest shows under it
+            for (View v : new View[] {sky, weatherLayer, heroLayer, fgLayer, status, platter, tiles}) v.setVisibility(INVISIBLE);
+            wall.veil(s);
+        }
         float da = home * smoothstep(0.1f, 0.6f, dc);
         drawerLayer.setTranslationY((1 - d) * shift);
         drawerLayer.setAlpha(da);
@@ -882,7 +905,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** This hour's picks: the cards and the background image (called when Recs notifies and every 15 s). */
     private void updatePicks() {
-        if (labelPaint == null) return;
+        if (labelPaint == null || wall != null) return;   // the wall has no picks
         updateCards();
     }
 
@@ -2262,6 +2285,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 setStatusItems(st);
                 setDrawerItems(d);
                 if (!sheetOpen) setOthers(o);
+                if (wall != null) wall.setWords(wallWords());
             });
         });
     }
@@ -2274,6 +2298,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (reordering) return reorderKey(e, down);
         int code = e.getKeyCode();
         if (lightsOpen) return lightsKey(code, down, e);
+        if (wall != null && !sheetOpen) return wall.onKey(code, down, e);
         if (down && code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER
                 && code != KeyEvent.KEYCODE_NUMPAD_ENTER) {
             holdArmed = false;      // another key while OK is held: no move mode
@@ -2472,6 +2497,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             dropReorder();
             return;
         }
+        if (wall != null && !sheetOpen) {
+            wall.activate();
+            return;
+        }
         HomeApps.Item it;
         RectF r;
         if (!sheetOpen && zone == WIDGETS) {   // a widget is only read; the photo opens the album
@@ -2513,6 +2542,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             r = tileRects[shelfIndex];
         }
         click.open();
+        open(it, r);
+    }
+
+    /** What OK does on an item; `r` is where it is on screen (the app opens out of it). */
+    void open(HomeApps.Item it, RectF r) {
         if (it.kind == HomeApps.PICKS) {
             boolean on = !Prefs.ambiancePicks();
             Prefs.setAmbiancePicks(on);
@@ -2532,6 +2566,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             showToast(minutes == 0 ? Ui.tr("Timer desligado.", "Sleep timer off.", "Temporizador apagado.")
                     : Ui.tr("A TV desliga em ", "The TV goes to standby in ", "La TV se apaga en ") + minutes + " min.");
             statusDirty = true;
+            if (wall != null) wallMinute();
             return;
         }
         if (Prefs.kidMode() && it.kind == HomeApps.SETTINGS) {
@@ -2558,6 +2593,36 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 Math.round(r.width()), Math.round(r.height()));
         if (!opened) showToast(Ui.tr("Não deu para abrir ", "Couldn't open ") + it.label + ".");
     }
+
+    // MARK: - The photo wall (WallView)
+
+    /** Its words: the shelf's apps, live TV and inputs, All Apps, then the light, the sleep timer and the settings. */
+    private List<HomeApps.Item> wallWords() {
+        List<HomeApps.Item> list = new ArrayList<>(shelf);
+        if (!Prefs.kidMode()) for (HomeApps.Item it : statusItems) {
+            if (it.kind == HomeApps.ALL_APPS) list.add(HomeApps.action(it.kind, it.key, Ui.tr("Tudo", "Everything", "Todo"), it.symbol));
+            else if (it.kind != HomeApps.SETTINGS) list.add(it);
+        }
+        if (Lights.configured()) list.add(HomeApps.action(HomeApps.LIGHTS, "lights", Ui.tr("Luz", "Lights", "Luz"), "lightbulb"));
+        list.add(HomeApps.action(HomeApps.SLEEP, "sleep", sleepLabel(), "bedtime"));
+        list.add(HomeApps.settings());
+        return list;
+    }
+
+    /** The clock, and the minutes left on the sleep timer. */
+    private void wallMinute() {
+        wall.setWords(wallWords());
+        wall.minute();
+    }
+
+    /** Its focus or its picture changed: frames again, and TalkBack reads it. */
+    void wallMoved() {
+        wake();
+        spoken.focusMoved();
+    }
+
+    /** The remote's OK: false if TalkBack already clicked for this press. */
+    boolean keyClick() { return spoken.keyClick(); }
 
     // MARK: - Moving apps on the shelf
 
@@ -2826,6 +2891,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             for (int i = 0; i < others.size(); i++) out.add(a11yId(GRID, i));
             return;
         }
+        if (wall != null) {
+            wall.a11yItems(out);
+            return;
+        }
         for (int i = picksOn() && !amb ? 0 : 3; i < 3 + lightButtons.size(); i++) out.add(a11yId(Z_TOP, i));
         for (int i = 0; i < Math.min(3, cards.size()); i++) out.add(a11yId(Z_CARDS, i));
         for (int i = 0; i < shelf.size(); i++) out.add(a11yId(Z_SHELF, i));
@@ -2851,7 +2920,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 return label(shelf, i);
             case Z_DRAWER: return label(drawerItems, i);
             case WIDGETS: return i == 0 ? weatherText() : i == 1 ? quotesText() : i == 2 ? todayText() : Ui.tr("Fotos", "Photos", "Fotos");
-            default: return "";
+            default: return wall == null ? "" : wall.a11yText(id);
         }
     }
 
@@ -2898,7 +2967,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 dy = 0;
                 break;
             default:
-                return false;
+                return wall != null && !sheetOpen && wall.a11yBounds(id, out);
         }
         a11yRect.offset(0, dy);
         float edge = 24 * k;
@@ -2910,6 +2979,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private int a11yFocused() {
         if (sheetOpen) return others.isEmpty() ? -1 : a11yId(GRID, gridIndex);
+        if (wall != null) return wall.a11yFocused();
         switch (zone) {
             case Z_TOP: return a11yId(Z_TOP, topIndex);
             case Z_CARDS: return cardIndex < cards.size() ? a11yId(Z_CARDS, cardIndex) : -1;
@@ -2964,6 +3034,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         if (sheetOpen || reordering) return;
+        if (wall != null) {
+            wall.a11yFocus(id);
+            return;
+        }
         switch (group) {
             case Z_DRAWER:
                 if (i >= drawerItems.size()) return;
@@ -3013,7 +3087,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     /** The weather card as TalkBack reads it: what it shows, in the same words and units. */
-    private String weatherText() {
+    String weatherText() {
         StringBuilder s = new StringBuilder(Prefs.city().isEmpty() ? Ui.tr("Clima", "Weather") : Prefs.city());
         HomeData.Weather wx = data.weather;
         if (Double.isNaN(wx.temp)) return s.append(". ").append(Ui.tr("Sem dados do clima agora.", "No weather data right now.")).toString();
@@ -3246,7 +3320,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private boolean picksOn() {
-        return Recs.available() && !Prefs.kidMode();   // the kid profile shows only its apps
+        return Recs.available() && !Prefs.kidMode() && wall == null;   // the kid profile shows only its apps
     }
 
     private void drawClock(Canvas c) {
@@ -4413,7 +4487,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // The panel's layout, at 1920 × 1080 (tools/preview_ambiance.py draws the same).
     private static final float LP_W = 1040, LP_H = 820, LP_PAD = 44;
 
-    private final Lights.Done lightsError = error -> showToast(Ui.tr("A fita de LED não responde: ",
+    final Lights.Done lightsError = error -> showToast(Ui.tr("A fita de LED não responde: ",
             "The LED strip isn't answering: ", "La tira LED no responde: ") + error);
 
     /** OK held on a mood: it keeps the strip's colour and brightness (or goes back to its own, see Lights.keepMood). */
@@ -4446,7 +4520,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 && lightButtons.get(topIndex - 3).kind == HomeApps.LIGHTS;
     }
 
-    private void openLights() {
+    void openLights() {
         lightsOpen = true;
         lightsOkDown = false;
         lightsRow = 0;

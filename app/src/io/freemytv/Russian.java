@@ -166,6 +166,15 @@ final class Russian {
             case "Ambience · weather": return "Атмосфера · погода";
             case "Ambience · time of day": return "Атмосфера · по времени суток";
             case "Ambience · mountains": return "Атмосфера · горы";
+            case "Photo wall": return "Стена с фото";
+            case "Up and down: brightness": return "Вверх и вниз: яркость";
+            case "Left and right: colour": return "Влево и вправо: цвет";
+            case "OK: turn off": return "OK: выключить";
+            case "OK: turn on": return "OK: включить";
+            case "Hold OK: moods": return "Удерживать OK: настроения";
+            case "Photo ": return "Фото ";
+            case "Lights": return "Свет";
+            case "Everything": return "Всё";
             case "Ambience · my photos": return "Атмосфера · мои фото";
             case "LED strip": return "LED-лента";
             case "The LED strip isn't answering: ": return "LED-лента не отвечает: ";
