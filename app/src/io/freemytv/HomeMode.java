@@ -95,6 +95,7 @@ final class HomeMode {
         "com.amazon.tmm.tutorial", "com.amazon.storm.lightning.tutorial",             // tutorials
         "com.amazon.device.telemetry.emitter", "com.amazon.wirelessmetrics.service",  // telemetry
         "com.amazon.perfcollection", "com.amazon.device.crashmanager",                // performance and crash reports
+        "com.amazon.ceviche",                                                         // A/B tests and data collection
     };
 
     /** The voice assistant, only with disable_assistant=true in config.properties (the mic button stops working). */

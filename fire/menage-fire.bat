@@ -37,6 +37,8 @@ adb shell pm disable-user --user 0 com.amazon.wirelessmetrics.service
 rem performance and crash reports
 adb shell pm disable-user --user 0 com.amazon.perfcollection
 adb shell pm disable-user --user 0 com.amazon.device.crashmanager
+rem A/B tests and data collection
+adb shell pm disable-user --user 0 com.amazon.ceviche
 echo.
 echo Termine. Sur le Stick : Free My TV ^> Ecran d'accueil ^> Free My TV.
 pause
