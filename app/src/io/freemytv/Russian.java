@@ -171,6 +171,7 @@ final class Russian {
             case "Left and right: colour": return "Влево и вправо: цвет";
             case "OK: turn off": return "OK: выключить";
             case "OK: turn on": return "OK: включить";
+            case "Turned off": return "Выключено";
             case "Hold OK: moods": return "Удерживать OK: настроения";
             case "Photo ": return "Фото ";
             case "Lights": return "Свет";

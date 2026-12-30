@@ -164,6 +164,7 @@ final class French {
             case "Left and right: colour": return "Gauche et droite : couleur";
             case "OK: turn off": return "OK : éteindre";
             case "OK: turn on": return "OK : allumer";
+            case "Turned off": return "Éteint";
             case "Hold OK: moods": return "OK maintenu : ambiances";
             case "Photo ": return "Photo ";
             case "Lights": return "Lumière";

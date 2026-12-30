@@ -9,6 +9,7 @@ Frost.java cant.resolve.location.args: kindname.method, setFilterMode, , int, (c
 Frost.java cant.resolve.location: kindname.variable, FILTER_MODE_LINEAR, , , (compiler.misc.location: kindname.class, android.graphics.BitmapShader, null)
 HomeApps.java cant.resolve.location: kindname.class, AdaptiveIconDrawable, , , (compiler.misc.location: kindname.package, android.graphics.drawable, null)
 HomeMode.java cant.resolve.location.args: kindname.method, join, , java.lang.String,java.util.List<java.lang.String>, (compiler.misc.location: kindname.class, java.lang.String, null)
+HomeView.java cant.resolve.location.args: kindname.method, setDefaultFocusHighlightEnabled, , boolean, (compiler.misc.location: kindname.class, io.freemytv.HomeView, null)
 Prefs.java cant.resolve.location.args: kindname.method, join, , java.lang.String,java.util.List<java.lang.String>, (compiler.misc.location: kindname.class, java.lang.String, null)
 Recording.java cant.resolve.location: kindname.class, RenderNode, , , (compiler.misc.location: kindname.class, io.freemytv.Recording.Node, null)
 Recording.java cant.resolve.location: kindname.class, RenderNode, , , (compiler.misc.location: kindname.package, android.graphics, null)

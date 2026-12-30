@@ -22,6 +22,8 @@ import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.DateFormat;
@@ -155,7 +157,7 @@ final class WallView extends View {
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         k = w / 1920f;
         text = Ui.text(Ui.ru ? Ui.semibold : Ui.wall, 50 * k, Color.WHITE);
-        big = Ui.numbers(Ui.wallClock, 380 * k, Color.WHITE);
+        big = Ui.text(Ui.wallClock, 380 * k, Color.WHITE);   // its fixed-width 1 has a foot
         spot = spotImage();
         shadow = shadowImage();
         edge.setStrokeWidth(8 * k);
@@ -310,33 +312,87 @@ final class WallView extends View {
         r.bright = Lights.brightness(getContext());
         List<String> ready = Prefs.photos() ? album.ready() : new ArrayList<>();
         long turn = now / TURN;
-        String state = r.night + "/" + (r.sun ? half : r.day) + "/" + (r.strip ? r.swatch * 1000 + r.bright : -1) + "/"
+        String state = Config.BUILD + "/" + getWidth() + "/" + (r.night ? "night" : r.sun ? half : r.day) + "/" + (r.strip ? r.swatch * 1000 + r.bright : -1) + "/"
                 + turn + "/" + ready.hashCode();
         if (state.equals(making)) return;
         making = state;
+        final boolean bare = wall == null;
         LOADER.execute(() -> {
-            Wall made = null;
+            if (bare) {   // a cold start: the last wall at once, right or not, from the disk
+                Wall last = load();
+                if (last != null) post(() -> { if (wall == null) hang(last); });
+                if (last != null && last.state.equals(state)) return;
+            }
             long from = SystemClock.uptimeMillis();
             try {
-                made = make(r, ready, turn);
+                Wall made = make(r, ready, turn, state);
+                AppLog.w("wall: made in " + (SystemClock.uptimeMillis() - from) + " ms");
+                post(() -> { if (state.equals(making)) hang(made); });
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                AppLog.w("wall: " + e);
+                AppLog.w("wall: " + e);   // the wall in place stays; the next change tries again
             }
-            if (made == null) return;   // the wall in place stays; the next change tries again
-            made.state = state;
-            AppLog.w("wall: made in " + (SystemClock.uptimeMillis() - from) + " ms");
-            final Wall m = made;
-            post(() -> {
-                if (!m.state.equals(making)) return;
-                before = wall;
-                wall = m;
-                wallAt = SystemClock.uptimeMillis();
-                if (onPhotos && m.photos[print] == null) onPhotos = false;
-                focus(false);
-                paintClock();
-                home.wallMoved();
-            });
         });
+    }
+
+    private void hang(Wall w) {
+        before = wall;
+        wall = w;
+        wallAt = SystemClock.uptimeMillis();
+        if (onPhotos && w.photos[print] == null) onPhotos = false;
+        focus(false);
+        paintClock();
+    }
+
+    private File file(String name) {
+        return new File(new File(getContext().getCacheDir(), "wall"), name);
+    }
+
+    /** Keeps the finished wall; its description goes last, so half a wall is never read back. */
+    private void save(Wall w, Bitmap lit) {
+        //noinspection ResultOfMethodCallIgnored
+        file("about").delete();
+        //noinspection ResultOfMethodCallIgnored
+        file("about").getParentFile().mkdirs();
+        StringBuilder about = new StringBuilder(w.state);
+        for (String p : w.photos) about.append('\n').append(p == null ? "-" : p);
+        try (FileOutputStream a = new FileOutputStream(file("lit.jpg")); FileOutputStream b = new FileOutputStream(file("light.png"))) {
+            if (!lit.compress(Bitmap.CompressFormat.JPEG, 93, a) || !w.light.compress(Bitmap.CompressFormat.PNG, 100, b)) return;
+        } catch (IOException e) {
+            AppLog.w("wall: not kept: " + e.getMessage());
+            return;
+        }
+        try (FileOutputStream c = new FileOutputStream(file("about"))) {
+            c.write(about.toString().getBytes("UTF-8"));
+        } catch (IOException e) {
+            AppLog.w("wall: not kept: " + e.getMessage());
+        }
+    }
+
+    private Wall load() {
+        try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new java.io.FileInputStream(file("about")), "UTF-8"))) {
+            Wall w = new Wall();
+            w.state = in.readLine();
+            for (int i = 0; i < SLOTS.length; i++) {
+                String p = in.readLine();
+                if (p != null && !p.equals("-") && album.file(p).exists()) w.photos[i] = p;
+            }
+            Bitmap lit = BitmapFactory.decodeFile(file("lit.jpg").getPath());
+            w.light = BitmapFactory.decodeFile(file("light.png").getPath());
+            if (w.state == null || lit == null || w.light == null || lit.getWidth() != Math.round(1920 * k)) return null;
+            finish(w, lit);
+            return w;
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            return null;   // the first time, or a cleared cache
+        }
+    }
+
+    private static void finish(Wall w, Bitmap lit) {
+        // Tiny, then drawn over the screen with filtering: the wall out of focus, behind an open photo.
+        Bitmap mid = Bitmap.createScaledBitmap(lit, 96, 54, true);
+        w.soft = Bitmap.createScaledBitmap(mid, 32, 18, true);
+        mid.recycle();
+        w.lit = Backdrop.gpu(lit);
     }
 
     /**
@@ -364,9 +420,10 @@ final class WallView extends View {
         return out;
     }
 
-    private Wall make(Room r, List<String> ready, long turn) throws IOException {
+    private Wall make(Room r, List<String> ready, long turn, String state) throws IOException {
         int w = Math.round(1920 * k), h = Math.round(1080 * k);
         Wall out = new Wall();
+        out.state = state;
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.scale(k, k);
@@ -415,11 +472,8 @@ final class WallView extends View {
         float[][] light = light(r);
         shine(b, light);
         out.light = lightImage(light);
-        // Tiny, then drawn over the screen with filtering: the wall out of focus, behind an open photo.
-        Bitmap mid = Bitmap.createScaledBitmap(b, 96, 54, true);
-        out.soft = Bitmap.createScaledBitmap(mid, 32, 18, true);
-        mid.recycle();
-        out.lit = Backdrop.gpu(b);
+        save(out, b);
+        finish(out, b);
         return out;
     }
 
@@ -761,7 +815,10 @@ final class WallView extends View {
                         okDown = true;
                         held = false;
                     }
-                    if (okDown && !held) postDelayed(hold, Math.max(0, HOLD_MS - (e.getEventTime() - e.getDownTime())));
+                    if (okDown && !held) {   // a timer or the remote's own long press, whichever comes first
+                        if (e.isLongPress()) holding();
+                        else postDelayed(hold, Math.max(0, HOLD_MS - (e.getEventTime() - e.getDownTime())));
+                    }
                 } else {
                     if (okDown && !held && !e.isCanceled() && home.keyClick()) activate();
                     okDown = held = false;
@@ -931,7 +988,7 @@ final class WallView extends View {
         bright = Lights.brightness(c);
         lampOn = Lights.on(c);
         lampName = Lights.swatchName(swatch);
-        lampPercent = lampOn ? bright + " %" : Ui.tr("Desligada", "Off", "Apagada");
+        lampPercent = lampOn ? bright + " %" : Ui.tr("Desligada", "Turned off", "Apagada");
         hint = Ui.tr("Cima e baixo: brilho", "Up and down: brightness", "Arriba y abajo: brillo") + "     "
                 + Ui.tr("Lados: cor", "Left and right: colour", "Lados: color") + "     "
                 + (lampOn ? Ui.tr("OK: apagar", "OK: turn off", "OK: apagar") : Ui.tr("OK: acender", "OK: turn on", "OK: encender")) + "     "

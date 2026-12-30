@@ -204,7 +204,7 @@ HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set
   the weather in a sentence and the apps as words. The light is the room's: the LED strip's colour in the evening, the
   sun through a window when it shines, flat when cloudy. Wall, prints, shadows and light are one picture, multiplied on the CPU in the
   background (`make`, `shine`) only when one of them changes; a frame draws that picture and the words, so Android 9 to
-  11 needs no shader. OK on a photo opens it whole; *Lights* turns the wall into the strip's remote (OK held: the
+  11 needs no shader. The last one stays on disk (`cache/wall`), for a cold start. OK on a photo opens it whole; *Lights* turns the wall into the strip's remote (OK held: the
   panel). It covers `HomeView`, which still opens apps, All Apps, the panel and the messages, and passes TalkBack on. Its boards
   come from `tools/preview_wall.py` (the design rule above). Not in `web/` yet.
 - Picks come only from the services left on in *Home Settings* → *Tonight: apps* (`Prefs.pickApp`; an app installed

@@ -172,6 +172,7 @@ final class German {
             case "Left and right: colour": return "Links und rechts: Farbe";
             case "OK: turn off": return "OK: ausschalten";
             case "OK: turn on": return "OK: einschalten";
+            case "Turned off": return "Aus";
             case "Hold OK: moods": return "OK halten: Stimmungen";
             case "Photo ": return "Foto ";
             case "Lights": return "Licht";

@@ -398,6 +398,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         ui = a.getSharedPreferences("home-ui", Context.MODE_PRIVATE);
         tvInputs = (TvInputManager) a.getSystemService(Context.TV_INPUT_SERVICE);
         setFocusable(true);
+        // The focus is drawn here: Android's own highlight would be a grey veil over the whole screen.
+        if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);
         sky = new Layer(a, SKY);
         weatherLayer = new Layer(a, WEATHER);   // rain or snow over the scenery, redrawn alone on every frame
         heroLayer = new Layer(a, HERO);
